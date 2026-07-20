@@ -10,7 +10,7 @@ ament_environment_hooks(
   "${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/${PROJECT_NAME}.sh.in")
 
 option(GUBOT_E2E "E2E-Simulationstests registrieren (langsam, startet Gazebo)"
-       OFF)
+  OFF)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)

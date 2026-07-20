@@ -132,6 +132,7 @@ def test_pure_rotation(ros_node):
     x = odom.pose.pose.position.x
     y = odom.pose.pose.position.y
     translation = math.sqrt(x**2 + y**2)
-    assert (
-        translation < 0.10
-    ), f"Too much translation during rotation: {translation:.3f} m (adjust lx+ly in controllers.yaml)"
+    assert translation < 0.10, (
+        f"Too much translation during rotation: {translation:.3f} m "
+        "(adjust lx+ly in controllers.yaml)"
+    )

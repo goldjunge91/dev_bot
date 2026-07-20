@@ -194,7 +194,7 @@ def generate_launch_description():
             *pose_args,
             # NEU: Globale SetEnvironmentVariable, SetRemap, SetParameter (Referenz-Pattern)
             SetEnvironmentVariable(name="RCUTILS_COLORIZED_OUTPUT", value="1"),
-            # NEU: Software-Rendering erzwingen (verhindert GL3PlusTextureGpu/OGRE-Absturz unter WSL2)
+            # NEU: Software-Rendering erzwingen (verhindert GL3PlusTextureGpu/OGRE-Absturz WSL2)
             SetEnvironmentVariable(name="LIBGL_ALWAYS_SOFTWARE", value="1"),
             SetRemap("/diagnostics", "diagnostics"),
             SetRemap("/tf", "tf"),
