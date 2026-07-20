@@ -42,7 +42,7 @@ _CONTROLLERS_YAML = os.path.join(_BASE_DIR, "gubot_controller", "config", "contr
 _RSP_XACRO = os.path.join(
     _BASE_DIR, "gubot_description", "urdf", "ros2_control_gazebo_ign_fortress.xacro"
 )
-_NERF_TELEOP = os.path.join(_BASE_DIR, "gubot_utils", "scripts", "teleop__nerf_joystick.py")
+_NERF_TELEOP = os.path.join(_BASE_DIR, "gubot_joy", "scripts", "teleop__nerf_joystick.py")
 
 # Ignition Gazebo 6 (Fortress/Humble) braucht ign_ros2_control.
 # gz_ros2_control ist fuer Gazebo Garden/Harmonic (Gazebo 7+).

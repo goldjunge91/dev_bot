@@ -2,21 +2,23 @@
 
 Bringup für den **echten** `gubot_one`-Roboter (Raspberry Pi): bindet die
 Controller-Kette (`gubot_controller`), EKF (`gubot_localization`),
-Joystick-Teleop, optional RPLidar, USB-Kamera und Gesichtserkennung
-(`face_tracker`) ein. Das Gazebo-Pendant ist
+Joystick-Teleop ([`gubot_joy`](../gubot_joy/README.md)), optional RPLidar,
+USB-Kamera und Gesichtserkennung (`face_tracker`) ein. Das Gazebo-Pendant ist
 [`gubot_gazebo`](../gubot_gazebo/README.md).
 
 ## Inhalt
 
 ```
 launch/launch_all_real.launch.py   # Haupt-Launch für echte Hardware
-launch/joystick.launch.py          # joy_node + teleop_node + nerf_joy
 launch/camera.launch.py            # v4l2_camera (Standard-Kameratreiber)
 launch/real_camera.launch.py       # usb_cam (Alternative, MJPEG-optimiert)
 launch/rplidar.launch.py           # RPLidar-Treiber
 launch/sentry.launch.py            # Sentry-Modus: Nav2 + Face Tracking + Nerf-Feuer
-config/joystick.yaml               # joy_node + teleop_node Parameter
 ```
+
+Joystick-Teleop (`joystick.launch.py` + `config/joystick.yaml` +
+Nerf-Joystick-Node) lebt in einem eigenen Paket, siehe
+[`gubot_joy/README.md`](../gubot_joy/README.md).
 
 ## Schnellstart (auf dem Roboter/Raspberry Pi)
 
@@ -101,25 +103,6 @@ ros2 launch gubot_bringup sentry.launch.py use_sim_time:=true slam:=true
 
 Alle Nav2-Details (Argumente, Parameter, AMCL-Erklärung) stehen in
 [`gubot_navigation/README.md`](../gubot_navigation/README.md).
-
-## Joystick separat (`joystick.launch.py`)
-
-| Argument | Standard | Bedeutung |
-|---|---|---|
-| `use_sim_time` | `false` | |
-| `launch_joy_node` | `true` | `false`, wenn `joy_node` auf einem anderen Rechner läuft (z. B. Fernsteuerung über Tailscale/DDS — Standardfall in `launch_all_real.launch.py`). |
-| `tilt_command_topic` | `/tilt_controller/commands` | Ziel-Topic für Tilt-Kommandos (umbiegbar für Sim-Adapter). |
-
-```bash
-# Auf dem Remote-PC mit angeschlossenem Gamepad (joy_node läuft dort):
-ros2 run joy joy_node
-
-# Auf dem Roboter selbst testen (Gamepad direkt am Pi):
-ros2 launch gubot_bringup joystick.launch.py launch_joy_node:=true
-```
-
-Button-Mapping (Xbox-Controller) steht im Docstring von
-`gubot_utils/scripts/teleop__nerf_joystick.py`.
 
 ## Kamera separat
 

@@ -7,7 +7,6 @@ Setup-/Kalibrierungs-Skripte und Doku.
 ## Inhalt
 
 ```
-scripts/teleop__nerf_joystick.py         # Joystick-Steuerung Nerf-Launcher (ros2 run)
 scripts/teleop_twist_nerf_keyboard.py    # Tastatur-Steuerung Roboter + Nerf (ros2 run)
 scripts/debug_tilt.py                    # Debug-Tool: prüft Tilt-Controller-Zustand
 scripts/imu_hw_test.py                   # IMU-Hardware-Test (Rate, Bias, Drift, Gravitation)
@@ -28,11 +27,11 @@ unter `share/gubot_utils/` und werden per Pfad ausgeführt/referenziert.
 
 ## Teleop-Skripte
 
+Joystick-Teleop (`teleop__nerf_joystick.py`) lebt in
+[`gubot_joy`](../gubot_joy/README.md).
+
 ```bash
 source install/setup.bash
-
-# Joystick -> Nerf-Launcher (braucht laufenden joy_node, siehe gubot_bringup)
-ros2 run gubot_utils teleop__nerf_joystick.py
 
 # Tastatur -> Roboter-Bewegung (WASD) + Nerf-Launcher
 ros2 run gubot_utils teleop_twist_nerf_keyboard.py
@@ -48,10 +47,6 @@ Tastenbelegung `teleop_twist_nerf_keyboard.py`:
 | `T` / `G` | Tilt hoch/runter (±0.52 rad) |
 | `R`/`F` | Power ±5 % |
 | `E`/`D` | Power ±1 % |
-
-Button-Mapping `teleop__nerf_joystick.py` (Xbox-Controller): `LB`+`RB`
-3 s halten = Arm/Disarm, `LB`/`RB` einzeln = Tilt, `RT` = Feuern, D-Pad =
-Notfall-Disarm.
 
 ## IMU-Hardware-Test (`imu_hw_test.py`)
 

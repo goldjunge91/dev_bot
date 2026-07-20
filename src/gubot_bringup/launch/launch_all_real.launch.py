@@ -69,6 +69,7 @@ from preflight import check_nerf, check_pico, preflight_action  # noqa: E402
 def generate_launch_description():
     package_name = "gubot_bringup"
     pkg_share = get_package_share_directory(package_name)
+    joy_pkg_share = get_package_share_directory("gubot_joy")
 
     # Launch Configuration Variablen
     launch_lidar = LaunchConfiguration("launch_lidar")
@@ -138,7 +139,7 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             [
                 os.path.join(
-                    pkg_share,
+                    joy_pkg_share,
                     "launch",
                     "joystick.launch.py",
                 )
