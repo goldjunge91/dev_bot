@@ -26,7 +26,7 @@
 #include "hardware_interface/loaned_state_interface.hpp"
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
 #include "lifecycle_msgs/msg/state.hpp"
-#include "mecanum_drive_controller/mecanum_drive_controller.hpp"
+#include "gubot_mecanum_drive_controller/mecanum_drive_controller.hpp"
 #include "rclcpp/executors.hpp"
 #include "rclcpp/rclcpp.hpp"
 
@@ -44,7 +44,7 @@ constexpr auto NODE_ERROR = controller_interface::CallbackReturn::ERROR;
 constexpr auto INIT_OK = controller_interface::return_type::OK;
 }  // namespace
 
-class TestableMecanumDriveController : public mecanum_drive_controller::MecanumDriveController
+class TestableMecanumDriveController : public gubot_mecanum_drive_controller::MecanumDriveController
 {
 public:
   using MecanumDriveController::MecanumDriveController;

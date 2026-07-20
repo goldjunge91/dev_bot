@@ -2,7 +2,8 @@
 # Fremdpakete nicht umformatieren (siehe src/third_party/README.md).
 # nerf_micro/googletest ist eine vendored GoogleTest-Kopie fuer PlatformIO-native-Tests.
 # .claude/ ist Tooling-Konfiguration (Rules/Skills/Commands), keine Projektquelle.
-exclude: ^src/(third_party|serial|husarion_gz_worlds|mecanum_drive_controller)/|^src/nerf_launch_system/firmware/nerf_micro/googletest/|^\.claude/
+# gubot_mecanum_drive_controller: Husarion-Fork, Stil bewusst unangetastet (siehe README dort).
+exclude: ^src/(third_party|serial|husarion_gz_worlds|gubot_mecanum_drive_controller)/|^src/nerf_launch_system/firmware/nerf_micro/googletest/|^\.claude/
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

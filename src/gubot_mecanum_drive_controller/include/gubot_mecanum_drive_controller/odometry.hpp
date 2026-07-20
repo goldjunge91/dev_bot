@@ -24,15 +24,15 @@
 // Based on: https://ecam-eurobot.github.io/Tutorials/mechanical/mecanum.html
 // Author: Maciej Stępień
 
-#ifndef MECANUM_DRIVE_CONTROLLER__ODOMETRY_HPP_
-#define MECANUM_DRIVE_CONTROLLER__ODOMETRY_HPP_
+#ifndef GUBOT_MECANUM_DRIVE_CONTROLLER__ODOMETRY_HPP_
+#define GUBOT_MECANUM_DRIVE_CONTROLLER__ODOMETRY_HPP_
 
 #include <cmath>
 
 #include "rclcpp/time.hpp"
 #include "rcppmath/rolling_mean_accumulator.hpp"
 
-namespace mecanum_drive_controller
+namespace gubot_mecanum_drive_controller
 {
 class Odometry
 {
@@ -115,6 +115,6 @@ private:
   RollingMeanAccumulator angular_accumulator_;
 };
 
-}  // namespace mecanum_drive_controller
+}  // namespace gubot_mecanum_drive_controller
 
-#endif  // MECANUM_DRIVE_CONTROLLER__ODOMETRY_HPP_
+#endif  // GUBOT_MECANUM_DRIVE_CONTROLLER__ODOMETRY_HPP_

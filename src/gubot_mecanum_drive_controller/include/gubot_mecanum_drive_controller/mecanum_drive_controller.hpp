@@ -21,8 +21,8 @@
 // Based on: https://ecam-eurobot.github.io/Tutorials/mechanical/mecanum.html
 // Author: Maciej Stępień
 
-#ifndef MECANUM_DRIVE_CONTROLLER__MECANUM_DRIVE_CONTROLLER_HPP_
-#define MECANUM_DRIVE_CONTROLLER__MECANUM_DRIVE_CONTROLLER_HPP_
+#ifndef GUBOT_MECANUM_DRIVE_CONTROLLER__MECANUM_DRIVE_CONTROLLER_HPP_
+#define GUBOT_MECANUM_DRIVE_CONTROLLER__MECANUM_DRIVE_CONTROLLER_HPP_
 
 #include <chrono>
 #include <cmath>
@@ -32,9 +32,9 @@
 #include <vector>
 
 #include "controller_interface/controller_interface.hpp"
-#include "mecanum_drive_controller/odometry.hpp"
-#include "mecanum_drive_controller/speed_limiter.hpp"
-#include "mecanum_drive_controller/visibility_control.h"
+#include "gubot_mecanum_drive_controller/odometry.hpp"
+#include "gubot_mecanum_drive_controller/speed_limiter.hpp"
+#include "gubot_mecanum_drive_controller/visibility_control.h"
 #include "geometry_msgs/msg/twist.hpp"
 #include "geometry_msgs/msg/twist_stamped.hpp"
 #include "hardware_interface/handle.hpp"
@@ -47,9 +47,9 @@
 #include "realtime_tools/realtime_publisher.hpp"
 #include "tf2_msgs/msg/tf_message.hpp"
 
-#include "mecanum_drive_controller/mecanum_drive_controller_parameters.hpp"
+#include "gubot_mecanum_drive_controller/mecanum_drive_controller_parameters.hpp"
 
-namespace mecanum_drive_controller
+namespace gubot_mecanum_drive_controller
 {
 class MecanumDriveController : public controller_interface::ControllerInterface
 {
@@ -171,5 +171,5 @@ protected:
   bool reset();
   void halt();
 };
-}  // namespace mecanum_drive_controller
-#endif  // MECANUM_DRIVE_CONTROLLER__MECANUM_DRIVE_CONTROLLER_HPP_
+}  // namespace gubot_mecanum_drive_controller
+#endif  // GUBOT_MECANUM_DRIVE_CONTROLLER__MECANUM_DRIVE_CONTROLLER_HPP_

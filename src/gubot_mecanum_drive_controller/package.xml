@@ -1,7 +1,11 @@
 <?xml version="1.0"?>
-<!-- Copied and adapted from diff_drive_controller (https://github.com/ros-controls/ros2_controllers) -->
+<!-- Originally diff_drive_controller (https://github.com/ros-controls/ros2_controllers),
+     adapted for mecanum kinematics by Husarion (https://github.com/husarion/husarion_controllers).
+     Renamed from mecanum_drive_controller to avoid a name collision with the
+     now-official mecanum_drive_controller in ros-controls/ros2_controllers
+     (a different, incompatible ChainableControllerInterface implementation). -->
 <package format="3">
-  <name>mecanum_drive_controller</name>
+  <name>gubot_mecanum_drive_controller</name>
   <version>1.0.0</version>
 
   <description>Controller for a mecanum drive mobile base.</description>
@@ -12,7 +16,9 @@
   <author email="bence.magyar.robotics@gmail.com">Bence Magyar</author>
   <author email="jordan.palacios@pal-robotics.com">Jordan Palacios</author>
 
-  <maintainer email="contact@husarion.com">Husarion</maintainer>
+  <maintainer email="m.tozzi91@icloud.com">goldjunge91</maintainer>
+
+  <url type="repository">https://github.com/husarion/husarion_controllers</url>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

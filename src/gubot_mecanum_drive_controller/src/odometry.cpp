@@ -21,9 +21,9 @@
 // Based on: https://ecam-eurobot.github.io/Tutorials/mechanical/mecanum.html
 // Author: Maciej Stępień
 
-#include "mecanum_drive_controller/odometry.hpp"
+#include "gubot_mecanum_drive_controller/odometry.hpp"
 
-namespace mecanum_drive_controller
+namespace gubot_mecanum_drive_controller
 {
 Odometry::Odometry(size_t velocity_rolling_window_size)
 : timestamp_(0.0)
@@ -187,4 +187,4 @@ void Odometry::resetAccumulators()
   angular_accumulator_ = RollingMeanAccumulator(velocity_rolling_window_size_);
 }
 
-}  // namespace mecanum_drive_controller
+}  // namespace gubot_mecanum_drive_controller

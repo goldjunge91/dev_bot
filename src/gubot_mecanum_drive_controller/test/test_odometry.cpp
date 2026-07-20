@@ -16,10 +16,10 @@
 #include <memory>
 
 #include "gmock/gmock.h"
-#include "mecanum_drive_controller/odometry.hpp"
+#include "gubot_mecanum_drive_controller/odometry.hpp"
 #include "rclcpp/time.hpp"
 
-using mecanum_drive_controller::Odometry;
+using gubot_mecanum_drive_controller::Odometry;
 
 namespace
 {

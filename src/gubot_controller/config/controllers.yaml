@@ -8,7 +8,7 @@
       update_rate: 100 # Hz
 
       mecanum_drive_controller:
-        type: mecanum_drive_controller/MecanumDriveController
+        type: gubot_mecanum_drive_controller/MecanumDriveController
 
       imu_broadcaster:
         type: imu_sensor_broadcaster/IMUSensorBroadcaster

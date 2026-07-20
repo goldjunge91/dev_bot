@@ -21,8 +21,8 @@
 
 // Copied and adapted from diff_drive_controller (https://github.com/ros-controls/ros2_controllers)
 
-#ifndef MECANUM_DRIVE_CONTROLLER__VISIBILITY_CONTROL_H_
-#define MECANUM_DRIVE_CONTROLLER__VISIBILITY_CONTROL_H_
+#ifndef GUBOT_MECANUM_DRIVE_CONTROLLER__VISIBILITY_CONTROL_H_
+#define GUBOT_MECANUM_DRIVE_CONTROLLER__VISIBILITY_CONTROL_H_
 
 // This logic was borrowed (then namespaced) from the examples on the gcc wiki:
 //     https://gcc.gnu.org/wiki/Visibility
@@ -55,4 +55,4 @@
 #define MECANUM_DRIVE_CONTROLLER_PUBLIC_TYPE
 #endif
 
-#endif  // MECANUM_DRIVE_CONTROLLER__VISIBILITY_CONTROL_H_
+#endif  // GUBOT_MECANUM_DRIVE_CONTROLLER__VISIBILITY_CONTROL_H_

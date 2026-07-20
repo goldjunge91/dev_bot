@@ -15,9 +15,9 @@
 #include <cmath>
 
 #include "gmock/gmock.h"
-#include "mecanum_drive_controller/speed_limiter.hpp"
+#include "gubot_mecanum_drive_controller/speed_limiter.hpp"
 
-using mecanum_drive_controller::SpeedLimiter;
+using gubot_mecanum_drive_controller::SpeedLimiter;
 
 TEST(SpeedLimiterTest, NoLimitsLeaveVelocityUnchanged)
 {

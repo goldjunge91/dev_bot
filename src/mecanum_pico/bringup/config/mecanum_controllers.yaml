@@ -4,7 +4,7 @@ controller_manager:
     update_rate: 30
 
     mecanum_drive_controller:
-      type: mecanum_drive_controller/MecanumDriveController
+      type: gubot_mecanum_drive_controller/MecanumDriveController
 
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster

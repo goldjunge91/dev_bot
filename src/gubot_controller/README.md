@@ -74,7 +74,7 @@ ros2 topic pub -1 /cmd_vel_nav geometry_msgs/msg/Twist "{linear: {x: 0.1}}"
 
 | Controller | Typ | Zweck |
 |---|---|---|
-| `mecanum_drive_controller` | `mecanum_drive_controller/MecanumDriveController` | `cmd_vel` → 4× Radgeschwindigkeit, publiziert Odometrie. |
+| `mecanum_drive_controller` | `gubot_mecanum_drive_controller/MecanumDriveController` | `cmd_vel` → 4× Radgeschwindigkeit, publiziert Odometrie. |
 | `imu_broadcaster` | `imu_sensor_broadcaster/IMUSensorBroadcaster` | Publiziert `imu/data`. |
 | `joint_state_broadcaster` | `joint_state_broadcaster/JointStateBroadcaster` | Publiziert `/joint_states`. |
 | `tilt_controller` | `position_controllers/JointGroupPositionController` | Nerf-Launcher Neigung. |

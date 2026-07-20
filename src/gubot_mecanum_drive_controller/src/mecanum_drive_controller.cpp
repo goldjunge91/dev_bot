@@ -27,7 +27,7 @@
 #include <utility>
 #include <vector>
 
-#include "mecanum_drive_controller/mecanum_drive_controller.hpp"
+#include "gubot_mecanum_drive_controller/mecanum_drive_controller.hpp"
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
 #include "lifecycle_msgs/msg/state.hpp"
 #include "rclcpp/logging.hpp"
@@ -42,7 +42,7 @@ constexpr auto DEFAULT_ODOMETRY_TOPIC = "~/odom";
 constexpr auto DEFAULT_TRANSFORM_TOPIC = "/tf";
 }  // namespace
 
-namespace mecanum_drive_controller
+namespace gubot_mecanum_drive_controller
 {
 using namespace std::chrono_literals;
 using controller_interface::interface_configuration_type;
@@ -645,10 +645,10 @@ MecanumDriveController::configure_wheel(
 
   return controller_interface::CallbackReturn::SUCCESS;
 }
-}  // namespace mecanum_drive_controller
+}  // namespace gubot_mecanum_drive_controller
 
 #include "class_loader/register_macro.hpp"
 
 CLASS_LOADER_REGISTER_CLASS(
-  mecanum_drive_controller::MecanumDriveController,
+  gubot_mecanum_drive_controller::MecanumDriveController,
   controller_interface::ControllerInterface)

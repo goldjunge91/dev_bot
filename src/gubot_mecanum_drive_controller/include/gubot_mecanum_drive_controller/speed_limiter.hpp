@@ -20,12 +20,12 @@
 // Copied and adapted from diff_drive_controller (https://github.com/ros-controls/ros2_controllers)
 // Author: Maciej Stępień
 
-#ifndef MECANUM_DRIVE_CONTROLLER__SPEED_LIMITER_HPP_
-#define MECANUM_DRIVE_CONTROLLER__SPEED_LIMITER_HPP_
+#ifndef GUBOT_MECANUM_DRIVE_CONTROLLER__SPEED_LIMITER_HPP_
+#define GUBOT_MECANUM_DRIVE_CONTROLLER__SPEED_LIMITER_HPP_
 
 #include <cmath>
 
-namespace mecanum_drive_controller
+namespace gubot_mecanum_drive_controller
 {
 class SpeedLimiter
 {
@@ -104,6 +104,6 @@ private:
   double max_jerk_;
 };
 
-}  // namespace mecanum_drive_controller
+}  // namespace gubot_mecanum_drive_controller
 
-#endif  // MECANUM_DRIVE_CONTROLLER__SPEED_LIMITER_HPP_
+#endif  // GUBOT_MECANUM_DRIVE_CONTROLLER__SPEED_LIMITER_HPP_
