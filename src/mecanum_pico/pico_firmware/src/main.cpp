@@ -46,6 +46,13 @@ static absolute_time_t next_pid;
 
 static const uint32_t PID_PERIOD_MS = 1000u / PID_RATE_HZ;
 
+static void stop_drive() {
+    motor_stop_all();
+    moving = 0;
+    raw_pwm_mode = false;
+    pid_reset();
+}
+
 // ---------------------------------------------------------------------------
 // Command handler (called when a complete line is received)
 // ---------------------------------------------------------------------------
@@ -55,25 +62,36 @@ static void handle_command(const char *buf) {
     // ---- m: MOTOR_SPEEDS — set PID target ticks/frame ----
     if (buf[0] == 'm') {
         if (sscanf(buf + 1, "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) == 4) {
+            if (!(v[0] || v[1] || v[2] || v[3])) {
+                stop_drive();
+                return;
+            }
+            if (raw_pwm_mode || !moving) pid_reset();
             raw_pwm_mode = false;
             for (int i = 0; i < 4; i++) {
                 motors_pid[i].target = (double)v[i];
             }
-            moving = (v[0] || v[1] || v[2] || v[3]) ? 1 : 0;
+            moving = 1;
             last_motion_cmd = get_absolute_time();
         } else {
+            stop_drive();
             Serial.printf("ERR\n");
         }
 
         // ---- o: MOTOR_RAW_PWM — bypass PID ----
     } else if (buf[0] == 'o') {
         if (sscanf(buf + 1, "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) == 4) {
-            raw_pwm_mode = true;
-            moving = 0;
-            motor_set_all(v[0], v[1], v[2], v[3]);
+            if (v[0] || v[1] || v[2] || v[3]) {
+                raw_pwm_mode = true;
+                moving = 0;
+                motor_set_all(v[0], v[1], v[2], v[3]);
+            } else {
+                stop_drive();
+            }
             last_motion_cmd = get_absolute_time();
             Serial.printf("OK\n");
         } else {
+            stop_drive();
             Serial.printf("ERR\n");
         }
 
@@ -88,15 +106,12 @@ static void handle_command(const char *buf) {
         // ---- r: RESET_ENCODERS + PID ----
     } else if (buf[0] == 'r') {
         encoder_reset_all();
-        moving = 0;
-        raw_pwm_mode = false;
-        motor_stop_all();
-        pid_reset();
+        stop_drive();
         Serial.printf("OK\n");
 
         // ---- u: UPDATE_PID gains ----
     } else if (buf[0] == 'u') {
-        if (sscanf(buf + 1, "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) == 4) {
+        if (sscanf(buf + 1, "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) == 4 && v[3] > 0) {
             Kp = v[0];
             Kd = v[1];
             Ki = v[2];
@@ -190,26 +205,31 @@ void loop() {
 
     // ---- Non-blocking serial receive via Arduino Serial ----
     // (replaces getchar_timeout_us under Arduino framework)
-    while (Serial.available() > 0) {
+    // Bound receive work so a busy serial stream cannot starve the watchdog.
+    static bool overflow = false;
+    for (int budget = 128; budget > 0 && Serial.available() > 0; --budget) {
         char c = (char)Serial.read();
         if (c == '\n' || c == '\r') {
-            if (rx_pos > 0) {
+            if (overflow) {
+                overflow = false;
+                rx_pos = 0;
+            } else if (rx_pos > 0) {
                 rx_buf[rx_pos] = '\0';
                 handle_command(rx_buf);
                 rx_pos = 0;
             }
         } else if (rx_pos < (int)(sizeof(rx_buf) - 1)) {
             rx_buf[rx_pos++] = c;
+        } else if (!overflow) {
+            overflow = true;
+            stop_drive();
         }
     }
 
     // ---- Auto-stop watchdog ----
     int64_t since_cmd_ms = absolute_time_diff_us(last_motion_cmd, get_absolute_time()) / 1000;
-    if (since_cmd_ms > AUTO_STOP_MS && (moving || raw_pwm_mode)) {
-        moving = 0;
-        raw_pwm_mode = false;
-        motor_stop_all();
-        pid_reset();
+    if (since_cmd_ms >= AUTO_STOP_MS && (moving || raw_pwm_mode)) {
+        stop_drive();
         // (silent — no serial output to avoid host spam)
     }
 

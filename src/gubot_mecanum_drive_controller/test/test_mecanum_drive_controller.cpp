@@ -285,6 +285,11 @@ TEST_F(MecanumDriveControllerTest, DeactivateThenUpdateHaltsAllWheels)
   ASSERT_EQ(
     controller_->get_node()->deactivate().id(),
     lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
+  // The controller manager may never call update() on an inactive controller.
+  EXPECT_DOUBLE_EQ(controller_->front_left_command(), 0.0);
+  EXPECT_DOUBLE_EQ(controller_->front_right_command(), 0.0);
+  EXPECT_DOUBLE_EQ(controller_->rear_left_command(), 0.0);
+  EXPECT_DOUBLE_EQ(controller_->rear_right_command(), 0.0);
   ASSERT_EQ(
     controller_->update(now, rclcpp::Duration::from_seconds(0.01)),
     controller_interface::return_type::OK);
@@ -373,6 +378,19 @@ TEST_F(MecanumDriveControllerKinematicsTest, StaleCommandIsZeroedBeforeBeingAppl
   EXPECT_DOUBLE_EQ(controller_->front_left_command(), 0.0);
   EXPECT_DOUBLE_EQ(controller_->front_right_command(), 0.0);
   EXPECT_DOUBLE_EQ(controller_->rear_left_command(), 0.0);
+  EXPECT_DOUBLE_EQ(controller_->rear_right_command(), 0.0);
+}
+
+TEST_F(MecanumDriveControllerKinematicsTest, InvalidCommandCannotLeaveOldWheelOutputs)
+{
+  const auto now = controller_->get_node()->get_clock()->now();
+  const auto dt = rclcpp::Duration::from_seconds(0.01);
+  controller_->set_last_command(0.5, 0.0, 0.0, now);
+  controller_->update(now, dt);
+  ASSERT_NE(controller_->front_left_command(), 0.0);
+  controller_->set_last_command(NAN, 1.0, 1.0, now);
+  controller_->update(now, dt);
+  EXPECT_DOUBLE_EQ(controller_->front_left_command(), 0.0);
   EXPECT_DOUBLE_EQ(controller_->rear_right_command(), 0.0);
 }
 

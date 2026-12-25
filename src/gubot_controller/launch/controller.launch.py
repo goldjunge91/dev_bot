@@ -18,14 +18,13 @@ Controller Launch.
 =================
 Startet robot_state_publisher, twist_mux, den controller_manager (nur echte
 Hardware) und alle ros2_control Spawner.
-Referenz: rosbot_ws/src/rosbot_ros/rosbot_controller/launch/controller.launch.py
-)
 """
 
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     EmitEvent,
+    LogInfo,
     IncludeLaunchDescription,
     RegisterEventHandler,
     TimerAction,
@@ -44,7 +43,8 @@ def generate_launch_description():
 
     use_sim_time = LaunchConfiguration("use_sim_time", default="false")
     use_ros2_control = LaunchConfiguration("use_ros2_control", default="true")
-    use_nerf_hardware = LaunchConfiguration("use_nerf_hardware", default="true")
+    use_nerf_hardware = LaunchConfiguration(
+        "use_nerf_hardware", default="false")
     use_camera = LaunchConfiguration("use_camera", default="true")
     auto_arm = LaunchConfiguration("auto_arm", default="false")
 
@@ -53,13 +53,15 @@ def generate_launch_description():
     load_urdf = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             PathJoinSubstitution(
-                [FindPackageShare("gubot_description"), "launch", "load_urdf.launch.py"]
+                [FindPackageShare("gubot_description"),
+                 "launch", "load_urdf.launch.py"]
             )
         ),
         launch_arguments={
             "use_sim_time": use_sim_time,
             "use_ros2_control": use_ros2_control,
             "use_nerf_hardware": use_nerf_hardware,
+            "show_nerf_model": LaunchConfiguration("show_nerf_model"),
             "use_camera": use_camera,
         }.items(),
     )
@@ -100,7 +102,8 @@ def generate_launch_description():
                 "_mecanum_drive_controller/transition_event",
             ),
             ("imu_broadcaster/imu", "imu/data"),
-            ("imu_broadcaster/transition_event", "_imu_broadcaster/transition_event"),
+            ("imu_broadcaster/transition_event",
+             "_imu_broadcaster/transition_event"),
             (
                 "joint_state_broadcaster/transition_event",
                 "_joint_state_broadcaster/transition_event",
@@ -127,7 +130,8 @@ def generate_launch_description():
     )
 
     # TimerAction: controller_manager muss bereit sein (wie Referenz: 2.0s)
-    delayed_controllers_spawner = TimerAction(period=2.0, actions=[controllers_spawner])
+    delayed_controllers_spawner = TimerAction(
+        period=2.0, actions=[controllers_spawner])
 
     # Stderr-Monitor: Shutdown bei fatalen Fehlern (Referenz-Pattern)
     def check_if_log_is_fatal(event):
@@ -135,7 +139,8 @@ def generate_launch_description():
         reset_color = "\033[0m"
         msg = event.text.decode().lower()
         if ("fatal" in msg or "failed" in msg) and "attempt" not in msg:
-            print(f"{red_color}Fatal error: {event.text}. Emitting shutdown...{reset_color}")
+            print(
+                f"{red_color}Fatal error: {event.text}. Emitting shutdown...{reset_color}")
             return EmitEvent(event=Shutdown(reason="Spawner failed"))
 
     controllers_monitor = RegisterEventHandler(
@@ -171,11 +176,13 @@ def generate_launch_description():
         )
     )
 
-    nerf_monitor = RegisterEventHandler(
-        OnProcessIO(
-            target_action=nerf_controllers_spawner,
-            on_stderr=check_if_log_is_fatal,
-        )
+    # Only the Gazebo URDF exposes these two visual joints.
+    sim_flywheels = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=["sim_flywheels", "-c", "controller_manager"],
+        output="screen",
+        condition=IfCondition(use_sim_time),
     )
 
     # High-Level Nerf Control Node — startet nach den Nerf-Spawnern
@@ -191,10 +198,15 @@ def generate_launch_description():
         condition=IfCondition(use_nerf_hardware),
     )
 
+    def start_optional_controls(event, context):
+        if event.returncode != 0:
+            return [LogInfo(msg="Nerf controllers unavailable. Drive remains active.")]
+        return [nerf_control, sim_flywheels]
+
     delayed_nerf_control = RegisterEventHandler(
         OnProcessExit(
             target_action=nerf_controllers_spawner,
-            on_exit=[nerf_control],
+            on_exit=start_optional_controls,
         )
     )
 
@@ -202,7 +214,8 @@ def generate_launch_description():
         [
             DeclareLaunchArgument("use_sim_time", default_value="false"),
             DeclareLaunchArgument("use_ros2_control", default_value="true"),
-            DeclareLaunchArgument("use_nerf_hardware", default_value="true"),
+            DeclareLaunchArgument("use_nerf_hardware", default_value="false"),
+            DeclareLaunchArgument("show_nerf_model", default_value="false"),
             DeclareLaunchArgument(
                 "use_camera",
                 default_value="true",
@@ -219,7 +232,6 @@ def generate_launch_description():
             delayed_controllers_spawner,
             controllers_monitor,
             delayed_nerf_spawner,
-            nerf_monitor,
             delayed_nerf_control,
         ]
     )

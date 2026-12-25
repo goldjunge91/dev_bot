@@ -1,3 +1,59 @@
+## Gubot unter Windows mit WSL 2
+
+**Gubot-Simulation.cmd** startet den Build und danach Gazebo Fortress, RViz
+und das Dashboard unter Ubuntu-22.04 mit ROS 2 Humble. Zum Beenden im
+Startfenster Strg+C drücken. Es darf nur eine Instanz gleichzeitig laufen.
+
+Die Windows-Kopie ist die Quelle. Der verwaltete Linux-Cache unter
+`~/.local/share/gubot/windows-sim` wird beim Start aus `src` aktualisiert.
+Eigene Änderungen nur im Windows-Projekt speichern. Der Starter verwendet
+ROS-Domäne 181, localhost und eine eigene Gazebo-Partition. Benötigt werden
+WSLg, rsync, colcon, PyQt5 und die ROS-Abhängigkeiten des Projekts.
+
+- Im fokussierten Dashboard fährt W/S vorwärts und rückwärts, Q/E seitwärts
+  und A/D dreht. Bei Fokusverlust oder STOP MOTION anhalten, Tasten loslassen
+  und RE-ENABLE MOTION anklicken. Die Anzeige zeigt IMU und EKF-Geschwindigkeit.
+- Die Simulation enthält den Blaster standardmäßig. Für die Variante ohne
+  Blaster `Gubot-Simulation.cmd use_nerf_hardware:=false` starten. In Gazebo
+  verwendet die Option ausschließlich das simulierte ros2_control-System.
+  Die beiden Schwungräder sind separate Simulationsgelenke. Gubots bisherige
+  Neigungsgrenzen von ±0,52 rad bleiben erhalten.
+- Unter **Xbox controller** schaltet LB + RB nach drei Sekunden die Animation
+  frei oder sperrt sie. LB und RB einzeln ändern die Neigung, RT simuliert
+  einen Schuss und das Steuerkreuz sperrt den Blaster. Alle Tasten stehen
+  in der [Dashboard-Anleitung](src/robot_dashboard/README.md).
+- **Gesichtserkennung** zeigt das markierte Kamerabild im Stand.
+  **Patrouille** zeigt dieselbe Erkennung beim Fahren. Erst **Start**
+  setzt den Roboter in Bewegung. [Bedienung und Grenzen](docs/gesichtserkennung-und-patrouille.md)
+  beschreiben auch die Pause bei ausbleibenden Bildern.
+  Für reine manuelle Fahrt lässt sich der Gazebo-Sensor mit `use_camera:=false`
+  abschalten. Externe Navigation oder gubot_joy benötigen `dashboard:=false`,
+  da die Simulation mit Dashboard den Eingang auf `/gubot_sim/manual` umlegt.
+- Der reale Start über launch_all_real lädt standardmäßig nur das feste
+  Blaster-Modell. Der Fahr-Pico bleibt erforderlich. Die optionale USB-
+  Anbindung ist getrennt und verwendet weiter die native Gubot-Firmware.
+  Ein fehlender oder unzugänglicher Arduino wird beim Start übersprungen.
+  Eine spätere Störung im explizit aktivierten seriellen Treiber kann den
+  gemeinsamen Controller-Manager weiterhin betreffen.
+
+### Grenzen der Hardwareprüfung
+
+Der Fahr-Pico setzt bei einem Nullbefehl die PWM zurück. Bleiben neue
+Fahrbefehle aus, greift der Firmware-Watchdog nach 250 ms. Die Treiber
+verwerfen veraltete Befehle und melden fehlende Blaster-Rückmeldung als
+unbekannt. Eine Antwort der Firmware bestätigt nur deren internen Zustand.
+Die tatsächliche Bewegung der Mechanik wird damit nicht gemessen.
+
+Die Änderungen an den Mikrocontrollern wirken erst mit der passenden
+Firmware auf den Boards. Die hinteren Motor- und Encoder-Pins in
+[`board_config.h`](src/mecanum_pico/pico_firmware/include/board_config.h)
+sind reserviert. Der [Hosttest](src/mecanum_pico/pico_firmware/test/test_stop_host.sh)
+prüft Pinüberschneidungen, Stopp und Watchdog. Verkabelung, Drehrichtungen,
+USB-Verbindung des Pro Micro und eine physische Abschaltung bleiben am
+Gerät zu prüfen. Das Dashboard bietet keinen physischen Not-Aus.
+
+---
+
 
 | **Motor**                                                              |                                      |
 | ---------------------------------------------------------------------- | ------------------------------------ |

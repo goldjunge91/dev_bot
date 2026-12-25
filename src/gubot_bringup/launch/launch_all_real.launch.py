@@ -43,6 +43,7 @@ Komponenten:
 Launch Arguments:
 - launch_lidar: false (Standard, da kein Lidar vorhanden)
 - launch_camera: false (Standard, da Kamera defekt)
+- use_nerf_hardware: false (standardmäßig nur das Modell laden)
 - auto_arm: false (wird an die Nerf-Kette weitergegeben)
 
 Verwendung:
@@ -63,7 +64,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PythonExpression
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from preflight import check_nerf, check_pico, preflight_action  # noqa: E402
+from preflight import optional_nerf_action, check_pico, preflight_action  # noqa: E402
 
 
 def generate_launch_description():
@@ -75,14 +76,14 @@ def generate_launch_description():
     launch_lidar = LaunchConfiguration("launch_lidar")
     launch_camera = LaunchConfiguration("launch_camera")
 
-    # Pre-Flight: Pico + Nerf hängen immer an der Controller-Kette.
+    # Der Pico bleibt erforderlich. Das Blaster-Modell braucht keinen seriellen Port.
     # Lidar/Kamera prüfen ihre eigenen Launches (rplidar/camera/real_camera).
     check_hardware_arg = DeclareLaunchArgument(
         "check_hardware",
         default_value="true",
         description="Vor dem Start prüfen, ob die erwartete Hardware da ist.",
     )
-    preflight = preflight_action(check_pico, check_nerf)
+    preflight = preflight_action(check_pico)
 
     # Argument: Lidar starten?
     launch_lidar_arg = DeclareLaunchArgument(
@@ -127,7 +128,8 @@ def generate_launch_description():
         launch_arguments={
             "use_sim_time": "false",  # Echte Hardware, keine Simulation
             "use_ros2_control": "true",
-            "use_nerf_hardware": "true",  # Nerf Launcher aktivieren
+            "use_nerf_hardware": LaunchConfiguration("use_nerf_hardware"),
+            "show_nerf_model": LaunchConfiguration("show_nerf_model"),
             "auto_arm": auto_arm,
         }.items(),
     )
@@ -286,6 +288,9 @@ def generate_launch_description():
     return LaunchDescription(
         [
             check_hardware_arg,
+            DeclareLaunchArgument("show_nerf_model", default_value="true"),
+            DeclareLaunchArgument("use_nerf_hardware", default_value="false"),
+            optional_nerf_action(),
             preflight,
             launch_lidar_arg,
             launch_camera_arg,

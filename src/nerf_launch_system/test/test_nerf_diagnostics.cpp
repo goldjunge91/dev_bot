@@ -8,6 +8,7 @@
  */
 #include "diagnostic_updater/diagnostic_updater.hpp"
 #include "nerf_launch_system/nerf_diagnostics.hpp"
+#include "nerf_launch_system/feedback.hpp"
 #include "rclcpp/rclcpp.hpp"
 
 #include <gtest/gtest.h>
@@ -25,6 +26,7 @@ protected:
 TEST_F(NerfDiagnosticsTest, ReportsOkWhenConnectedAndNoFailures) {
     nerf_launch_system::NerfDiagnostics diag("test_hw", "/dev/ttyACM0", 115200, 100.0);
     diag.set_connected(true);
+    diag.set_armed(false);
 
     diagnostic_updater::DiagnosticStatusWrapper stat;
     diag.connection_task(stat);
@@ -45,12 +47,41 @@ TEST_F(NerfDiagnosticsTest, ReportsErrorWhenDisconnected) {
 TEST_F(NerfDiagnosticsTest, WarnsAfterWriteFailure) {
     nerf_launch_system::NerfDiagnostics diag("test_hw", "/dev/ttyACM0", 115200, 100.0);
     diag.set_connected(true);
+    diag.set_armed(false);
     diag.note_write_failure();
 
     diagnostic_updater::DiagnosticStatusWrapper stat;
     diag.connection_task(stat);
 
     EXPECT_EQ(stat.level, diagnostic_msgs::msg::DiagnosticStatus::WARN);
+}
+
+TEST_F(NerfDiagnosticsTest, NoAcknowledgementMeansUnknown) {
+    nerf_launch_system::NerfDiagnostics diag("test_hw", "mock", 115200, 100.0);
+    diag.set_connected(true);
+    diag.set_armed(true);
+    diag.clear_feedback();
+    diagnostic_updater::DiagnosticStatusWrapper stat;
+    diag.connection_task(stat);
+    EXPECT_EQ(stat.level, diagnostic_msgs::msg::DiagnosticStatus::WARN);
+    for (const auto &kv : stat.values) {
+        if (kv.key == "armed") {
+            EXPECT_EQ(kv.value, "unknown");
+        }
+    }
+}
+
+TEST(Feedback, RequiresCompleteFreshReply) {
+    nerf_launch_system::Feedback input;
+    const auto now = nerf_launch_system::Feedback::Clock::now();
+    input.receive("OK: SYSTEM ARMED\r\nSTATUS: AR", now);
+    EXPECT_FALSE(input.state(now).has_value());
+    input.receive("MED\r\n", now);
+    ASSERT_TRUE(input.state(now).value());
+    input.receive("STATUS: ARMED junk\n", now + std::chrono::milliseconds(500));
+    EXPECT_FALSE(input.state(now + std::chrono::seconds(1)).has_value());
+    input.receive("STATUS: DISARMED\n", now + std::chrono::seconds(2));
+    EXPECT_FALSE(input.state(now + std::chrono::seconds(2)).value());
 }
 
 TEST_F(NerfDiagnosticsTest, ArmedStateIsReportedInConnectionTask) {

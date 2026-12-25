@@ -5,7 +5,7 @@
            prefix    fl/fr/rl/rr
            x_reflect +1 vorne, -1 hinten
            y_reflect +1 links, -1 rechts
-           mesh      mecanum_a (rechts) / mecanum_b (links) -->
+           mesh      mecanum_a (fr/rl) / mecanum_b (fl/rr) -->
     <xacro:macro name="mecanum_wheel" params="prefix x_reflect y_reflect mesh">
         <joint name="${prefix}_wheel_joint" type="continuous">
             <parent link="body_link"/>
@@ -20,11 +20,18 @@
                 <geometry>
                     <mesh filename="file://$(find gubot_description)/meshes/wheels/${mesh}.dae"/>
                 </geometry>
-                <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+                <origin xyz="0.0 0.0 0.0" rpy="0 0 ${pi if x_reflect > 0 else 0}"/>
             </visual>
             <collision>
                 <geometry>
-                    <cylinder radius="${wheel_radius}" length="${wheel_thickness}"/>
+                    <!-- Ein Kontaktpunkt pro Rad für die freie Rollenrichtung in DART.
+                         Das Planungsmodell behält den vollständigen Zylinder. -->
+                    <xacro:if value="$(arg sim_mode)">
+                        <sphere radius="${wheel_radius}"/>
+                    </xacro:if>
+                    <xacro:unless value="$(arg sim_mode)">
+                        <cylinder radius="${wheel_radius}" length="${wheel_thickness}"/>
+                    </xacro:unless>
                 </geometry>
                 <origin xyz="0.0 0.0 0.0" rpy="${pi/2} 0.0 0.0"/>
             </collision>

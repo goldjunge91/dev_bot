@@ -28,6 +28,7 @@ const uint16_t SV_MAX_US = 2500;
 const uint32_t ARM_DELAY_MS = 2000;
 const uint32_t SPINUP_MS = 1200;
 const uint32_t AUTO_DISARM_MS = 60000;
+const uint32_t ESC_TEST_LIMIT_MS = 2000;
 // T_POS Haltezeit vor dem Auto-Detach (5-10s Fenster fuer manuelles Tuning, dann
 // Sicherheits-Release)
 const uint32_t TILT_HOLD_MS = 8000;

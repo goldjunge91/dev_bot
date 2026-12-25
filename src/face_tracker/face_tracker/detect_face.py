@@ -135,6 +135,10 @@ class DetectFace(Node):
 def main(args=None):
     rclpy.init(args=args)
     detect_face = DetectFace()
-    rclpy.spin(detect_face)
-    detect_face.destroy_node()
-    rclpy.shutdown()
+    try:
+        rclpy.spin(detect_face)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        detect_face.destroy_node()
+        rclpy.try_shutdown()

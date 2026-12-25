@@ -190,3 +190,46 @@ def test_urdf_wheel_positions_match_dimensions_yaml():
     fl = joints["fl_wheel_joint"].find("origin").get("xyz").split()
     assert float(fl[0]) == pytest.approx(dims["wheel_offset_x"])
     assert float(fl[1]) == pytest.approx(dims["wheel_offset_y"])
+
+
+def test_mecanum_sim_contacts_and_visual_diagonals():
+    """Only Fortress gets point contacts with free passive rollers."""
+    sim = ET.fromstring(render("sim_mode:=true"))
+    hw = ET.fromstring(render("sim_mode:=false"))
+    for side, variant in {"fl": "b", "fr": "a", "rl": "a", "rr": "b"}.items():
+        name = f"{side}_wheel_link"
+        link = sim.find(f"link[@name='{name}']")
+        mesh = link.find("visual/geometry/mesh")
+        assert mesh.get("filename").endswith(f"mecanum_{variant}.dae")
+        assert link.find("collision/geometry/sphere") is not None
+        assert hw.find(f"link[@name='{name}']/collision/geometry/cylinder") is not None
+        friction = sim.find(f"gazebo[@reference='{name}']/collision/surface/friction/ode")
+        assert float(friction.findtext("mu2")) == 0
+        assert float(friction.findtext("slip1")) == 0
+
+
+def test_display_only_nerf_is_static_and_does_not_load_usb_driver():
+    """The normal physical bringup shows the model without requiring USB."""
+    root = ET.fromstring(render("sim_mode:=false", "show_nerf_model:=true",
+                                "use_nerf_hardware:=false"))
+    assert [rc.get("name") for rc in root.findall("ros2_control")] == ["RealRobot"]
+    for name in ("trigger_joint", "dart_pusher_joint", "system_arming_joint"):
+        assert root.find(f"joint[@name='{name}']").get("type") == "fixed"
+
+
+def test_simulated_nerf_is_optional_and_has_no_serial_interface():
+    """Flywheels and pusher are optional, and the hinge stays on the base."""
+    sim = ET.fromstring(render("sim_mode:=true", "use_nerf_hardware:=true"))
+    assert [p.text for p in sim.findall("ros2_control/hardware/plugin")] == [
+        "gz_ros2_control/GazeboSimSystem"]
+    assert sim.find("joint[@name='nerf_mount_joint']").get("type") == "fixed"
+    assert sim.find("joint[@name='trigger_joint']/parent").get("link") == "bottom_plate"
+    for name in ("flywheel_left_joint", "flywheel_right_joint", "dart_pusher_joint"):
+        assert sim.find(f"joint[@name='{name}']").get("type") == "continuous"
+        joint = sim.find(f"ros2_control/joint[@name='{name}']")
+        assert joint.find("command_interface").get("name") == "velocity"
+    bare = ET.fromstring(render("sim_mode:=true", "use_nerf_hardware:=false"))
+    assert bare.find("link[@name='bottom_plate']") is None
+    assert {j.get("name") for j in bare.findall("ros2_control/joint")} == {
+        "fl_wheel_joint", "fr_wheel_joint", "rl_wheel_joint", "rr_wheel_joint"
+    }

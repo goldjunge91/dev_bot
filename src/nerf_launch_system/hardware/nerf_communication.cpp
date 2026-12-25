@@ -5,6 +5,7 @@
 #include "nerf_launch_system/nerf_communication.hpp"
 
 #include "rclcpp/logging.hpp"
+#include <algorithm>
 
 namespace nerf_launch_system {
 
@@ -46,6 +47,20 @@ void NerfCommunication::disconnect() {
 
 bool NerfCommunication::connected() const {
     return serial_port_.IsOpen();
+}
+
+std::string NerfCommunication::read_available() {
+    std::string bytes;
+    if (!connected()) return bytes;
+    try {
+        const int count = serial_port_.GetNumberOfBytesAvailable();
+        if (count > 0) serial_port_.Read(bytes, std::min(count, 256), 1);
+    } catch (const std::exception &e) {
+        RCLCPP_ERROR(rclcpp::get_logger("NerfCommunication"), "Status read: %s", e.what());
+        disconnect();
+        bytes.clear();
+    }
+    return bytes;
 }
 
 void NerfCommunication::send_command(const std::string &cmd) {

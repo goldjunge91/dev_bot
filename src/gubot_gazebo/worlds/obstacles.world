@@ -55,10 +55,9 @@
             </plane>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Grey</name>
-            </script>
+            <ambient>0.38 0.43 0.48 1</ambient>
+            <diffuse>0.54 0.60 0.65 1</diffuse>
+            <specular>0.02 0.02 0.02 1</specular>
           </material>
         </visual>
         <self_collide>0</self_collide>

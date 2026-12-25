@@ -6,5 +6,5 @@ patrol_node:
     angular_speed: 0.6
     leg_duration_secs: 4.0
     num_legs: 4
-    enabled: true
+    enabled: false
     control_rate_hz: 20.0

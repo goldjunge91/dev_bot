@@ -28,6 +28,7 @@ fi
 # Standard-Argumente
 CAMERA_TYPE="usb_cam" # Standard für Tailscale: usb_cam (MJPEG)
 TARGET_PERSON=""
+LAUNCH_FACE="false"
 ALLOW_SEARCH="false"
 AUTO_ARM="false"
 
@@ -55,6 +56,10 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --target)
+      if [[ $# -lt 2 || -z "$2" || "$2" == --* ]]; then
+        echo "--target benötigt einen Namen." >&2
+        exit 2
+      fi
       TARGET_PERSON="$2"
       shift 2
       ;;

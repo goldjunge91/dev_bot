@@ -100,6 +100,7 @@ class FollowFace(Node):
         self.target_dist = 0.0  # normalisierte Gesichtsgröße [0, 1]
         self.current_tilt = 0.5  # Normalisierte Hardware-Tilt-Position [0.0, 1.0] (0.5 = Mitte)
         self.lastrcvtime = time.time() - 10000
+        self._publishing_motion = False
 
         self.get_logger().info(
             f'FollowFace gestartet. Ziel-Person: "{self.target_person or "beliebig"}", '
@@ -139,12 +140,17 @@ class FollowFace(Node):
                 self.get_logger().debug(f"Suche (Rotation)... (speed={self.search_angular_speed})")
                 msg.angular.z = self.search_angular_speed
             else:
-                msg.angular.z = 0.0
+                # Send one stop, then let the tracker input expire in twist_mux.
+                if self._publishing_motion:
+                    self.publisher_.publish(msg)
+                    self._publishing_motion = False
+                return
             # Behalte letzten gültigen Tilt bei
             tilt_msg.data = self.current_tilt
             self.tilt_publisher_.publish(tilt_msg)
 
         self.publisher_.publish(msg)
+        self._publishing_motion = True
 
     def listener_callback(self, msg: Detection2DArray):
         """Verarbeitet eingehende Gesichtserkennungs-Ergebnisse."""

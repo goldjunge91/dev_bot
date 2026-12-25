@@ -14,6 +14,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import time
+
 import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
@@ -22,16 +24,14 @@ from std_srvs.srv import SetBool
 
 from gubot_patrol.patrol_logic import (
     PatrolParams,
-    PatrolPhase,
-    advance_phase,
-    command_for_phase,
     turn_duration_secs,
 )
+from gubot_patrol.route import PatrolSensors, SquareRoute
 
 
 class PatrolNode(Node):
     """
-    Dead-reckoning square patrol on cmd_vel_nav.
+    Odometry-based square patrol with a latched obstacle stop.
 
     Publishes at twist_mux's lowest priority so follow_face's
     cmd_vel_tracker automatically preempts it the moment a face
@@ -48,7 +48,7 @@ class PatrolNode(Node):
         self.declare_parameter("angular_speed", 0.6)
         self.declare_parameter("leg_duration_secs", 4.0)
         self.declare_parameter("num_legs", 4)
-        self.declare_parameter("enabled", True)
+        self.declare_parameter("enabled", False)
         self.declare_parameter("control_rate_hz", 20.0)
 
         cmd_vel_topic = self.get_parameter("cmd_vel_topic").get_parameter_value().string_value
@@ -68,9 +68,11 @@ class PatrolNode(Node):
         self.active_pub = self.create_publisher(Bool, "~/active", 10)
         self.set_enabled_srv = self.create_service(SetBool, "~/set_enabled", self._on_set_enabled)
 
-        self._leg_index = 0
-        self._turning = False
+        self.sensors = PatrolSensors(self)
+        self.route = SquareRoute(PatrolParams(
+            self.forward_speed, self.angular_speed, self.leg_duration_secs, self.num_legs))
         self._phase_start = self.get_clock().now()
+        self._paused_at = None if self.enabled else self._phase_start
 
         period = 1.0 / control_rate_hz
         self.timer = self.create_timer(period, self._on_timer)
@@ -82,6 +84,14 @@ class PatrolNode(Node):
         )
 
     def _on_set_enabled(self, request, response):
+        if request.data != self.enabled:
+            now = self.get_clock().now()
+            if request.data:
+                # Preserve progress without charging disabled time to the phase.
+                self._phase_start += now - self._paused_at
+                self._paused_at = None
+            else:
+                self._paused_at = now
         self.enabled = request.data
         if not self.enabled:
             self.cmd_pub.publish(Twist())
@@ -95,24 +105,25 @@ class PatrolNode(Node):
             return
 
         elapsed = (self.get_clock().now() - self._phase_start).nanoseconds / 1e9
-        params = PatrolParams(
-            forward_speed=self.forward_speed,
-            angular_speed=self.angular_speed,
-            leg_duration_secs=self.leg_duration_secs,
-            num_legs=self.num_legs,
-        )
-        phase, phase_reset = advance_phase(
-            PatrolPhase(leg_index=self._leg_index, turning=self._turning),
-            elapsed,
-            params,
-        )
-        if phase_reset:
+        fault = self.sensors.fault(time.monotonic())
+        before = self.route.phase
+        if not fault and (elapsed < 0 or elapsed > 3 * max(
+                self.leg_duration_secs, self.turn_duration_secs) + 2):
+            fault = "Patrol phase timed out"
+        if not fault:
+            values, fault = self.route.command(self.sensors.pose, self.sensors.points)
+        if fault:
+            self.enabled = False
+            self._paused_at = self._phase_start = self.get_clock().now()
+            self.cmd_pub.publish(Twist())
+            self.active_pub.publish(Bool(data=False))
+            self.get_logger().warn(f"Patrouille gestoppt · {fault}")
+            return
+        if self.route.phase != before:
             self._phase_start = self.get_clock().now()
-        self._leg_index = phase.leg_index
-        self._turning = phase.turning
 
         msg = Twist()
-        msg.linear.x, msg.angular.z = command_for_phase(phase, params)
+        msg.linear.x, msg.linear.y, msg.angular.z = values
         self.cmd_pub.publish(msg)
 
 

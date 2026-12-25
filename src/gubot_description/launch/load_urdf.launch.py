@@ -27,7 +27,7 @@ Referenz: rosbot_ws/src/rosbot_ros/rosbot_description/launch/load_urdf.launch.py
 Launch Arguments:
 - use_sim_time: false (Standard) - Nutzt echte Hardware-Zeit
 - use_ros2_control: true (Standard) - Aktiviert ros2_control
-- use_nerf_hardware: true (Standard) - Nerf Hardware aktivieren
+- use_nerf_hardware: false (Standard) - Nerf Hardware aktivieren
 - controller_config: Pfad zu controllers.yaml (Standard: gubot_controller Paket)
 """
 
@@ -65,6 +65,8 @@ def generate_launch_description():
             use_sim_time,
             " use_nerf_hardware:=",
             use_nerf_hardware,
+            " show_nerf_model:=",
+            LaunchConfiguration("show_nerf_model"),
             " use_camera:=",
             use_camera,
             # controller_config wird in xacro injiziert
@@ -106,9 +108,10 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "use_nerf_hardware",
-                default_value="true",
+                default_value="false",
                 description="Enable Nerf hardware if true",
             ),
+            DeclareLaunchArgument("show_nerf_model", default_value="false"),
             DeclareLaunchArgument(
                 "use_camera",
                 default_value="true",

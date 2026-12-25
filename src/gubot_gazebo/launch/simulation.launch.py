@@ -93,6 +93,10 @@ def generate_launch_description():
         choices=["True", "true", "False", "false"],
     )
 
+    dashboard_arg = DeclareLaunchArgument(
+        "dashboard", default_value="false", description="Gubot manual simulation dashboard"
+    )
+
     # Spawn-Pose durchreichen (z. B. Sonoma Raceway: Terrain liegt nicht
     # bei z=0 — mit z:=1.0 spawnen und fallen lassen).
     pose_args = [
@@ -115,6 +119,20 @@ def generate_launch_description():
     rviz = LaunchConfiguration("rviz")
     headless = LaunchConfiguration("headless")
 
+    dashboard = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution(
+                [FindPackageShare("robot_dashboard"), "launch", "dashboard.launch.py"]
+            )
+        ),
+        condition=IfCondition(
+            PythonExpression([
+                "'", LaunchConfiguration("dashboard"), "'.lower() == 'true' and '",
+                headless, "'.lower() != 'true'",
+            ])
+        ),
+    )
+
     # Gazebo (Ignition Fortress / gz_sim)
     gz_sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -124,6 +142,12 @@ def generate_launch_description():
         ),
         launch_arguments={
             "gz_world": world,
+            "gz_gui": LaunchConfiguration(
+                "gz_gui",
+                default=PathJoinSubstitution(
+                    [FindPackageShare(package_name), "config", "gubot.config"]
+                ),
+            ),
             "gz_log_level": "1",
             # husarion gz_sim.launch.py macht eval() auf den Wert — auf die
             # Python-Literale "True"/"False" normalisieren (akzeptiert auch
@@ -191,6 +215,7 @@ def generate_launch_description():
             use_camera_arg,
             declare_rviz_arg,
             declare_headless_arg,
+            dashboard_arg,
             *pose_args,
             # NEU: Globale SetEnvironmentVariable, SetRemap, SetParameter (Referenz-Pattern)
             SetEnvironmentVariable(name="RCUTILS_COLORIZED_OUTPUT", value="1"),
@@ -199,10 +224,14 @@ def generate_launch_description():
             SetRemap("/diagnostics", "diagnostics"),
             SetRemap("/tf", "tf"),
             SetRemap("/tf_static", "tf_static"),
+            # Only the dashboard simulation listens to this separate mux input.
+            SetRemap("/cmd_vel_joy", "/gubot_sim/manual",
+                     condition=IfCondition(LaunchConfiguration("dashboard"))),
             SetParameter(name="use_sim_time", value=True),
             gz_sim,
             gz_bridge,
             spawn_robot,
             rviz_node,
+            dashboard,
         ]
     )

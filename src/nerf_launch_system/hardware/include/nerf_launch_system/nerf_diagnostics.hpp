@@ -71,6 +71,7 @@ public:
     /// Reflects the current armed_ state — a Nerf launcher being armed is
     /// itself safety-relevant, worth surfacing on /diagnostics.
     void set_armed(bool armed);
+    void clear_feedback() { feedback_valid_.store(false); }
 
     /// Call whenever a send_command() is immediately followed by the
     /// serial link dropping (NerfCommunication::send_command() disconnects
@@ -96,6 +97,7 @@ private:
 
     std::atomic<bool> connected_{false};
     std::atomic<bool> armed_{false};
+    std::atomic<bool> feedback_valid_{false};
     std::atomic<uint64_t> write_failures_{0};
     std::atomic<uint64_t> read_count_{0};
 

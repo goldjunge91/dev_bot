@@ -17,6 +17,7 @@
 #include "hardware_interface/system_interface.hpp"
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "nerf_launch_system/nerf_communication.hpp"
+#include "nerf_launch_system/feedback.hpp"
 #include "nerf_launch_system/nerf_diagnostics.hpp"
 #include "nerf_launch_system/nerf_types.hpp"
 #include "rclcpp/macros.hpp"
@@ -144,7 +145,13 @@ private:
     double tilt_min_ = -0.52;  // URDF trigger_joint lower limit (rad)
     double tilt_max_ = 0.52;   // URDF trigger_joint upper limit (rad)
 
-    // Arming State (Synchron mit Firmware-FSM)
+    Feedback feedback_;
+    Feedback::Time next_poll_{};
+    Feedback::Time request_time_{};
+    bool requested_ = false;
+    bool released_ = false;
+    bool active_ = false;
+    void inhibit();
     bool armed_ = false;
     bool pusher_active_ = false;
     bool serial_warned_ = false;

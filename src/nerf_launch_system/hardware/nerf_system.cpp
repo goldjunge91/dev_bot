@@ -182,6 +182,8 @@ hardware_interface::CallbackReturn NerfSystem::on_configure(
 
 hardware_interface::CallbackReturn NerfSystem::on_cleanup(
     const rclcpp_lifecycle::State & /*previous_state*/) {
+    active_ = false;
+    inhibit();
     comms_.disconnect();
     if (diagnostics_) {
         diagnostics_->stop();
@@ -192,19 +194,30 @@ hardware_interface::CallbackReturn NerfSystem::on_cleanup(
 
 hardware_interface::CallbackReturn NerfSystem::on_activate(
     const rclcpp_lifecycle::State & /*previous_state*/) {
-    RCLCPP_INFO(rclcpp::get_logger("NerfSystem"), "System Activated (Waiting for ARM command)");
+    inhibit();
+    active_ = true;
+    next_poll_ = {};
     return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+void NerfSystem::inhibit() {
+    comms_.send_command("DISARM");
+    requested_ = released_ = armed_ = false;
+    pusher_active_ = true;  // Require a return to neutral after every loss of permission.
+    feedback_ = Feedback{};
+    hw_states_.arming_pos = 0.0;
+    hw_states_.shooter_pos = 0.0;
+    if (diagnostics_) {
+        diagnostics_->clear_feedback();
+        diagnostics_->set_connected(comms_.connected());
+    }
 }
 
 hardware_interface::CallbackReturn NerfSystem::on_deactivate(
     const rclcpp_lifecycle::State & /*previous_state*/) {
-    comms_.send_command("DISARM");
-    armed_ = false;
-    if (diagnostics_) {
-        diagnostics_->set_armed(false);
-        diagnostics_->set_connected(comms_.connected());
-    }
-    RCLCPP_INFO(rclcpp::get_logger("NerfSystem"), "System DISARMED");
+    active_ = false;
+    inhibit();
+    RCLCPP_INFO(rclcpp::get_logger("NerfSystem"), "Disarm requested, state unconfirmed");
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
@@ -260,19 +273,27 @@ hardware_interface::return_type NerfSystem::read(const rclcpp::Time & /*time*/,
         diagnostics_->note_read_cycle();
     }
 
-    // Open-Loop: Spiegle Commands in States.
-    // tilt_pos ist davon ausgenommen: write() integriert dort inkrementell
-    // (UP/DN-Pulse) auf den tatsächlichen Servo-Fortschritt. Würde read()
-    // den Command hineinspiegeln, wäre delta = target - state in write()
-    // sofort ~0 und es würde nie ein UP/DN-Kommando gesendet.
-    auto safe_copy = [](double src, double &dst) {
-        if (std::isfinite(src)) {
-            dst = src;
-        }
-    };
-
-    safe_copy(hw_commands_.shooter_pos, hw_states_.shooter_pos);
-    safe_copy(hw_commands_.arming_pos, hw_states_.arming_pos);
+    const auto now = Feedback::Clock::now();
+    feedback_.receive(comms_.read_available(), now);
+    const auto status = comms_.connected() ? feedback_.state(now) : std::nullopt;
+    if (diagnostics_) {
+        diagnostics_->set_connected(comms_.connected());
+        if (status) diagnostics_->set_armed(*status);
+        else diagnostics_->clear_feedback();
+    }
+    // Unknown or stale feedback never grants permission. Never automatically
+    // repeat an ARM command when the board stops responding or times out.
+    if ((!status && (requested_ || released_)) ||
+        (status.value_or(false) && !requested_) ||
+        (requested_ && !status.value_or(false) &&
+         (armed_ || now - request_time_ >= std::chrono::seconds(4)))) {
+        inhibit();
+    } else {
+        armed_ = requested_ && status.value_or(false);
+        hw_states_.arming_pos = armed_ ? 1.0 : 0.0;
+    }
+    // No motor encoder exists. The pusher pose remains an RViz estimate only.
+    hw_states_.shooter_pos = 0.0;
 
     // dart_pusher_joint hat keinen echten Encoder — Position wird aus dem
     // Geschwindigkeits-Kommando integriert (Standard-Konvention fuer
@@ -281,7 +302,7 @@ hardware_interface::return_type NerfSystem::read(const rclcpp::Time & /*time*/,
     // NerfJointStates::dart_pusher_pos). Physikalisch nicht kalibriert, rein
     // fuer eine gueltige, sich bewegende TF/RViz-Darstellung waehrend eines
     // Schusses; laeuft frei (kein Wraparound noetig, continuous Joint).
-    if (std::isfinite(hw_commands_.shooter_pos)) {
+    if (armed_ && std::isfinite(hw_commands_.shooter_pos)) {
         constexpr double kPusherRadPerSecAtFullPower = 2.0 * M_PI;  // willkuerlich: 1 U/s bei 100%
         hw_states_.dart_pusher_pos +=
             (hw_commands_.shooter_pos / 100.0) * kPusherRadPerSecAtFullPower * period.seconds();
@@ -312,9 +333,7 @@ hardware_interface::return_type NerfSystem::write(const rclcpp::Time & /*time*/,
         }
     };
 
-    if (diagnostics_) {
-        diagnostics_->set_connected(comms_.connected());
-    }
+    if (!active_) return hardware_interface::return_type::OK;
     if (!comms_.connected()) {
         if (!serial_warned_) {
             RCLCPP_WARN(rclcpp::get_logger("NerfSystem"),
@@ -325,20 +344,28 @@ hardware_interface::return_type NerfSystem::write(const rclcpp::Time & /*time*/,
     }
     serial_warned_ = false;
 
-    // 0. Arming (Position > 0.5 -> ARM, sonst DISARM)
-    bool should_arm = (hw_commands_.arming_pos > 0.5);
-
-    if (should_arm && !armed_) {
-        send_and_check("ARM");
-        armed_ = true;
-        RCLCPP_INFO(rclcpp::get_logger("NerfSystem"), "Command: ARM");
-    } else if (!should_arm && armed_) {
-        send_and_check("DISARM");
-        armed_ = false;
-        RCLCPP_INFO(rclcpp::get_logger("NerfSystem"), "Command: DISARM");
+    const auto now = Feedback::Clock::now();
+    if (now >= next_poll_) {
+        next_poll_ = now + std::chrono::milliseconds(200);
+        send_and_check("STATUS");
     }
-    if (diagnostics_) {
-        diagnostics_->set_armed(armed_);
+    const auto state = feedback_.state(now);
+    if (!comms_.connected() || !state.has_value() ||
+        !std::isfinite(hw_commands_.arming_pos)) {
+        if (requested_ || released_) inhibit();
+        return hardware_interface::return_type::OK;
+    }
+    if (hw_commands_.arming_pos <= 0.5) {
+        if (requested_ || *state) inhibit();
+        else released_ = true;
+        return hardware_interface::return_type::OK;
+    }
+    if (!requested_ && released_ && !*state) {
+        released_ = false;
+        requested_ = true;
+        request_time_ = now;
+        pusher_active_ = true;
+        send_and_check("ARM");
     }
 
     if (!armed_) return hardware_interface::return_type::OK;
@@ -351,8 +378,12 @@ hardware_interface::return_type NerfSystem::write(const rclcpp::Time & /*time*/,
     auto tilt_step =
         make_tilt_command(hw_commands_.tilt_pos, hw_states_.tilt_pos, tilt_min_, tilt_max_);
     if (tilt_step) {
-        hw_states_.tilt_pos = tilt_step->new_tilt_pos;
         send_and_check(tilt_step->command);
+        if (!comms_.connected()) {
+            inhibit();
+            return hardware_interface::return_type::OK;
+        }
+        hw_states_.tilt_pos = tilt_step->new_tilt_pos;
     }
 
     // 2. Schuss – SHOT delegiert die komplette Sequenz an die FiringFSM

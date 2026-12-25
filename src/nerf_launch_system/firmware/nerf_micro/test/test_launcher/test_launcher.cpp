@@ -77,15 +77,16 @@ TEST_F(LauncherTest, Update_WithoutTrigger_StaysIdle) {
 }
 
 // ============================================================
-// TEST 3: ARM Sequenz — delay() wird aufgerufen (ARMING entry)
+// TEST 3: ARM keeps the event loop responsive.
 // ============================================================
-TEST_F(LauncherTest, Arm_CallsDelay) {
-    EXPECT_CALL(*mock, delay(_)).Times(AtLeast(1));
+TEST_F(LauncherTest, Arm_DoesNotBlock) {
+    EXPECT_CALL(*mock, delay(_)).Times(0);
 
     Launcher launcher;
     launcher.begin();
     launcher.getFSM().triggerArming();
-    launcher.update();  // IDLE -> ARMING (entry: delay)
+    launcher.update();  // IDLE -> ARMING
+    advanceMs(Config::ARM_DELAY_MS);
     launcher.update();  // ARMING -> ARMED
     EXPECT_EQ(launcher.getFSM().getCurrentState(), FiringState::ARMED);
     EXPECT_TRUE(launcher.getFSM().isArmed());
@@ -99,6 +100,7 @@ TEST_F(LauncherTest, Fire_TransitionsToSpinningUp) {
     launcher.begin();
     launcher.getFSM().triggerArming();
     launcher.update();
+    advanceMs(Config::ARM_DELAY_MS);
     launcher.update();
     ASSERT_TRUE(launcher.getFSM().isArmed());
 
@@ -115,6 +117,7 @@ TEST_F(LauncherTest, Disarm_ClearsArmedFlag) {
     launcher.begin();
     launcher.getFSM().triggerArming();
     launcher.update();
+    advanceMs(Config::ARM_DELAY_MS);
     launcher.update();
     ASSERT_TRUE(launcher.getFSM().isArmed());
 
@@ -144,6 +147,7 @@ TEST_F(LauncherTest, AutoDisarm_AfterTimeout) {
     launcher.begin();
     launcher.getFSM().triggerArming();
     launcher.update();
+    advanceMs(Config::ARM_DELAY_MS);
     launcher.update();
     ASSERT_TRUE(launcher.getFSM().isArmed());
 
@@ -176,6 +180,7 @@ TEST_F(LauncherTest, DangerousShot_RejectsWhenBusy) {
     launcher.begin();
     launcher.getFSM().triggerArming();
     launcher.update();
+    advanceMs(Config::ARM_DELAY_MS);
     launcher.update();
     ASSERT_TRUE(launcher.getFSM().isArmed());
 
@@ -206,6 +211,7 @@ TEST_F(LauncherTest, CrossMethod_BusyRejected) {
     launcher.begin();
     launcher.getFSM().triggerArming();
     launcher.update();
+    advanceMs(Config::ARM_DELAY_MS);
     launcher.update();
     ASSERT_TRUE(launcher.getFSM().isArmed());
 

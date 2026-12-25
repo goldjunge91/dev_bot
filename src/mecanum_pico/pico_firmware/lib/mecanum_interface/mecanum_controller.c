@@ -78,18 +78,8 @@ void pid_update(void) {
     }
 
     if (!moving) {
-        // Reset once when stopping to prevent startup spikes
-        // (PrevInput == 0 means reset already happened)
-        int any_prev = 0;
-        for (int i = 0; i < 4; i++) {
-            if (motors_pid[i].prev_input != 0) {
-                any_prev = 1;
-                break;
-            }
-        }
-        if (any_prev) {
-            pid_reset();
-        }
+        // Never rely on the encoder delta to infer the PWM output.
+        motor_stop_all();
         return;
     }
 

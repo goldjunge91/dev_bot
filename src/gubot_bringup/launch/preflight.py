@@ -120,3 +120,21 @@ def preflight_action(*checks):
         return []
 
     return OpaqueFunction(function=_run)
+
+
+def optional_nerf_action():
+    """Keep driving available when the optional USB device is absent."""
+    from launch.actions import LogInfo, SetLaunchConfiguration
+    from launch.conditions import IfCondition
+
+    def _run(context):
+        if not IfCondition(LaunchConfiguration("use_nerf_hardware")).evaluate(context):
+            return []
+        if os.path.exists(NERF_PORT) and os.access(NERF_PORT, os.R_OK | os.W_OK):
+            return []
+        return [
+            LogInfo(msg="Nerf USB unavailable. Starting drive without Nerf hardware."),
+            SetLaunchConfiguration("use_nerf_hardware", "false"),
+        ]
+
+    return OpaqueFunction(function=_run)

@@ -13,7 +13,7 @@ Motor driver: **TB6612FNG** · IMU: **ICM-20948** (SPI) · Interface: **USB-CDC 
 | 4× Quadrature encoder (QEM lookup table)         | ✅      |
 | 4× PID velocity controller (derivative-kick fix) | ✅      |
 | ICM-20948 IMU via SPI (accel + gyro)             | ✅      |
-| Auto-stop watchdog (2000 ms default)             | ✅      |
+| Auto-stop watchdog (250 ms default)              | ✅      |
 | Raw PWM mode (`o` command)                       | ✅      |
 | Runtime PID tuning (`u` command)                 | ✅      |
 | Boot banner + degraded-mode IMU fallback         | ✅      |
@@ -39,7 +39,9 @@ All commands are CR (`\r`) or LF (`\n`) terminated. Response always ends with `\
 
 ### Auto-Stop
 
-If no `m` or `o` command is received for **2000 ms**, all motors stop and PID resets silently.
+An all-zero drive command immediately clears all four PWM outputs and resets the PID.
+If no `m` or `o` command is received for **250 ms**, the firmware stops both drive modes.
+This software timeout depends on the main loop still running.
 Configurable via `AUTO_STOP_MS` in `board_config.h`.
 
 ---

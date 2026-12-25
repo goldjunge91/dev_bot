@@ -96,7 +96,7 @@ public:
      * @return             The response line (up to and including '\n'), or "" on timeout.
      */
     virtual std::string send_msg(const std::string &msg_to_send, bool print_output = false) {
-        serial_conn_.FlushIOBuffers();
+        serial_conn_.FlushInputBuffer();
         serial_conn_.Write(msg_to_send);
 
         std::string response;
@@ -126,7 +126,7 @@ public:
      * @param msg_to_send String to transmit (must include terminator, e.g. "\r").
      */
     virtual void send_no_response(const std::string &msg_to_send) {
-        serial_conn_.FlushIOBuffers();
+        // Never discard queued output, in particular a preceding stop command.
         serial_conn_.Write(msg_to_send);
     }
 
@@ -159,7 +159,7 @@ public:
         // Fire-and-forget: 'm' ist bei Erfolg silent (siehe send_no_response()).
         // Ein etwaiges "ERR\n" bei einem (hier praktisch unmoeglichen, da die
         // Werte immer 4 wohlgeformte Ganzzahlen sind) Parse-Fehler wird beim
-        // naechsten Aufruf durch FlushIOBuffers() einfach verworfen.
+        // naechsten Aufruf durch FlushInputBuffer() verworfen.
         send_no_response(ss.str());
     }
 

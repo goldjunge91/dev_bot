@@ -27,13 +27,12 @@ struct NerfJoints {
  * @brief Zustand der Hardware (State Interface)
  *
  * Diese Werte werden in read() aktualisiert und von Controllern gelesen.
- * shooter_pos/arming_pos: Open-Loop, Commands werden gespiegelt (keine
- * echten Encoder). tilt_pos ist die Ausnahme: write() integriert ihn
- * inkrementell entlang der gesendeten UP/DN-Pulse (kein Mirror in read()).
+ * Die Freigabe erfordert frische Firmware-Rückmeldungen. Ohne Encoder bleiben
+ * Neigung und Schieberposition reine Schätzwerte für die Darstellung.
  */
 struct NerfJointStates {
     double tilt_pos = 0.0;     // Aktuelle Tilt Position (inkrementell in write() integriert)
-    double shooter_pos = 0.0;  // Schuss: gespiegelter Wert (Open-Loop)
+    double shooter_pos = 0.0;  // Kein Drehzahlsensor vorhanden.
     double arming_pos = 0.0;   // Arming Status
     // dart_pusher_joint hat keinen echten Encoder (Open-Loop, nur velocity-Kommando).
     // Ohne eigene position-State-Interface meldet joint_state_broadcaster NaN fuer

@@ -3,7 +3,12 @@
     <joint name="laser_joint" type="fixed">
         <parent link="body_link"/>
         <child link="laser_frame"/>
-        <origin xyz="0.122 0 0.212" rpy="0 0 0"/>
+        <xacro:if value="$(arg sim_mode)">
+            <origin xyz="-0.065 0 0.212" rpy="0 0 0"/>
+        </xacro:if>
+        <xacro:unless value="$(arg sim_mode)">
+            <origin xyz="0.122 0 0.212" rpy="0 0 0"/>
+        </xacro:unless>
     </joint>
     <link name="laser_frame">
         <visual>

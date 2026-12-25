@@ -67,7 +67,8 @@ protected:
 
     void arm() {
         feed("ARM");
-        launcher.update();  // IDLE -> ARMING (entry: delay)
+        launcher.update();  // IDLE -> ARMING
+        mock->addMillisRaw(Config::ARM_DELAY_MS);
         launcher.update();  // ARMING -> ARMED
         ASSERT_TRUE(launcher.getFSM().isArmed());
     }
@@ -315,10 +316,7 @@ TEST_F(CommsTest, BufferOverflow_WithoutOwnTerminator_AlsoDiscardsGluedFollowupU
 // ROS2-Hardware-Schnittstelle sendet (nerf_command_logic.cpp).
 // ============================================================
 TEST_F(CommsTest, WireProtocol_Ros2Commands_DispatchCorrectly) {
-    feed("ARM");
-    launcher.update();
-    launcher.update();
-    ASSERT_TRUE(launcher.getFSM().isArmed());
+    arm();
 
     EXPECT_CALL(tilt.getServo(), attach(_, _, _)).Times(1);
     EXPECT_CALL(tilt.getServo(), writeMicroseconds(Config::SV_MAX_US)).Times(1);

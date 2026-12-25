@@ -91,6 +91,8 @@ public:
                                           const rclcpp::Duration &period) override;
 
 private:
+    bool stop_drive() noexcept;
+    bool drive_enabled_ = false;
     PicoComms comms_;  ///< USB-CDC serial communication to the Pico
     Config cfg_;       ///< Parameters loaded from URDF hardware parameters
 

@@ -13,11 +13,11 @@
 # limitations under the License.
 
 """
-Sentry Launch — Nav2 + Face Tracking + Nerf-Feuer.
+Sentry Launch — Nav2 + Face Tracking.
 
 ==================================================
 Startet die komplette Sentry-Kette auf einem bereits laufenden
-Basis-Bringup (Controller, EKF, Lidar, Kamera, Nerf-Hardware):
+Basis-Bringup (Controller, EKF, Lidar, Kamera):
 
 1. Nav2 (gubot_navigation/nav2.launch.py)
    - slam:=false: AMCL gegen gespeicherte Karte (Standard: test_area)
@@ -25,14 +25,13 @@ Basis-Bringup (Controller, EKF, Lidar, Kamera, Nerf-Hardware):
    - fährt über /cmd_vel_nav (twist_mux Priorität 10)
 2. Face Tracker (face_tracker/face_tracker.launch.py)
    - detect_face + follow_face (/cmd_vel_tracker, Priorität 20)
-   - fire_at_face: ruft /nerf/fire (Trigger) wenn Ziel zentriert & nah
 
 Prioritäten (twist_mux): Joystick 100 > Tracker 20 > Nav2 10 —
 der Tracker übersteuert Nav2, der Joystick übersteuert alles.
 
 Voraussetzung real:
   ros2 launch gubot_bringup launch_all_real.launch.py \
-      launch_lidar:=true launch_camera:=true use_nerf_hardware:=true
+      launch_lidar:=true launch_camera:=true
 
 Verwendung:
   ros2 launch gubot_bringup sentry.launch.py
@@ -79,7 +78,7 @@ def generate_launch_description():
     target_person_dec = DeclareLaunchArgument(
         "target_person",
         default_value="",
-        description="Zu verfolgende/beschießende Person (leer = beliebig).",
+        description="Zu verfolgende Person (leer = beliebig).",
     )
 
     image_topic = LaunchConfiguration("image_topic")
@@ -93,7 +92,7 @@ def generate_launch_description():
     launch_face_tracker_dec = DeclareLaunchArgument(
         "launch_face_tracker",
         default_value="true",
-        description="Face-Tracking + Feuer-Kette starten.",
+        description="Face-Tracking starten.",
     )
 
     nav2 = IncludeLaunchDescription(

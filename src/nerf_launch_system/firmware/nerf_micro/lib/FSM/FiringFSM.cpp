@@ -51,9 +51,16 @@ void FiringFSM::evalTransition() {
             break;
 
         case FiringState::ARMING:
-            // Kein Timer: Übergang sofort im nächsten Zyklus.
-            // Die Verzögerung ist entry-Aktion in evalState() via delay().
-            _nextState = FiringState::ARMED;
+            // Keep the command loop responsive to STOP throughout the delay.
+            if (now - _stateStartTime >= Config::ARM_DELAY_MS) {
+                _nextState = FiringState::ARMED;
+            }
+            break;
+
+        case FiringState::ESC_TEST:
+            if (now - _stateStartTime >= Config::ESC_TEST_LIMIT_MS) {
+                _nextState = FiringState::DISARMING;
+            }
             break;
 
         case FiringState::ARMED:
@@ -130,7 +137,6 @@ void FiringFSM::evalState() {
 
             case FiringState::ARMING:
                 _onDebug("STATUS: ARMING...");
-                delay(Config::ARM_DELAY_MS);
                 break;
 
             case FiringState::ARMED:
@@ -144,6 +150,7 @@ void FiringFSM::evalState() {
                 break;
 
             case FiringState::DISARMING:
+                _onFlywheelPower(0);
                 // entry / isArmed=false, debug. Hardware-Trennung erst in DISARMED.
                 _isArmed = false;
                 _onDebug("STATUS: DISARMING sequence started...");
@@ -185,7 +192,7 @@ void FiringFSM::evalState() {
                     char buf[64];
                     snprintf(buf,
                              sizeof(buf),
-                             "OK: Flywheels spinning at %d%%. Send STOP to end.",
+                             "OK: Flywheels at %d%%. Timed stop active.",
                              _targetPower);
                     _onDebug(buf);
                 }
@@ -204,6 +211,7 @@ void FiringFSM::evalState() {
  * @brief Auslöser: Startet die ARMEDschalt-Sequenz (Arming).
  */
 void FiringFSM::triggerArming() {
+    if (_nextState == FiringState::DISARMING) return;
     _lastActivityTime = millis();
     if (_isArmed || _currentState == FiringState::ARMING) return;
     if (_currentState == FiringState::IDLE || _currentState == FiringState::DISARMED) {
@@ -225,6 +233,7 @@ void FiringFSM::triggerBraking() {
 }
 
 void FiringFSM::triggerDisarming() {
+    _isArmed = false;
     if (_currentState == FiringState::CALIBRATING) {
         // Sonderfall verlässt evalState() und muss die DISARMED-Entry-Aktionen
         // (Hardware trennen, isArmed zurücksetzen) hier selbst nachholen.
@@ -276,6 +285,7 @@ void FiringFSM::triggerCalibration() {
 }
 
 void FiringFSM::triggerEscTest(int power) {
+    if (_currentState == FiringState::ESC_TEST) return;
     if (!_isArmed) {
         _onDebug("ERR: Arm first!");
         return;

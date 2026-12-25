@@ -3,6 +3,7 @@
     <xacro:arg name="use_ros2_control" default="true"/>
     <xacro:arg name="sim_mode" default="false"/>
     <xacro:arg name="use_nerf_hardware" default="false"/>
+    <xacro:arg name="show_nerf_model" default="false"/>
     <!-- use_camera=false entfernt nur den Gazebo-Kamera-Sensor (Render-Last,
          WSL2/llvmpipe: RTF ~8% mit Kamera). Links/Joints/TF-Frames der Kamera
          bleiben immer erhalten. -->
@@ -28,7 +29,12 @@
         <xacro:include filename="sensor_depth_camera.xacro" />
     </xacro:if>
     <xacro:include filename="visual_face.xacro" />
-    <xacro:if value="$(arg use_nerf_hardware)">
+    <xacro:property name="nerf_enabled" value="$(arg use_nerf_hardware)"/>
+    <xacro:property name="nerf_visible" value="$(arg show_nerf_model)"/>
+    <xacro:property name="nerf_sim" value="$(arg sim_mode)"/>
+    <xacro:if value="${nerf_enabled or nerf_visible}">
+        <xacro:arg name="nerf_display_only" default="${not nerf_enabled}"/>
+        <xacro:arg name="sim_flywheels" default="${nerf_enabled and nerf_sim}"/>
         <xacro:include filename="nerf_launch_system.xacro" />
     </xacro:if>
 </robot>

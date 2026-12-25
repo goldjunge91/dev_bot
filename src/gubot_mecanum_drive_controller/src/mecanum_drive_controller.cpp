@@ -108,7 +108,7 @@ controller_interface::return_type MecanumDriveController::update(
     return controller_interface::return_type::OK;
   }
 
-  std::shared_ptr<Twist> last_command_msg;
+  std::shared_ptr<const Twist> last_command_msg;
   received_velocity_msg_ptr_.get(last_command_msg);
 
   if (last_command_msg == nullptr) {
@@ -117,16 +117,18 @@ controller_interface::return_type MecanumDriveController::update(
   }
 
   const auto age_of_last_command = time - last_command_msg->header.stamp;
-  // Brake if cmd_vel has timeout, override the stored command
-  if (age_of_last_command > cmd_vel_timeout_) {
-    last_command_msg->twist.linear.x = 0.0;
-    last_command_msg->twist.linear.y = 0.0;
-    last_command_msg->twist.angular.z = 0.0;
-  }
-
-  // command may be limited further by SpeedLimit,
-  // without affecting the stored twist command
+  // Never modify an object concurrently visible to the subscriber.
   Twist command = *last_command_msg;
+  if (age_of_last_command > cmd_vel_timeout_ ||
+    age_of_last_command < -cmd_vel_timeout_ ||
+    !std::isfinite(command.twist.linear.x) || !std::isfinite(command.twist.linear.y) ||
+    !std::isfinite(command.twist.angular.z))
+  {
+    command.twist = geometry_msgs::msg::Twist{};
+    previous_commands_.front() = Twist{};
+    previous_commands_.back() = Twist{};
+    halt();
+  }
   double & linear_command_x = command.twist.linear.x;
   double & linear_command_y = command.twist.linear.y;
   double & angular_command = command.twist.angular.z;
@@ -417,6 +419,7 @@ controller_interface::CallbackReturn MecanumDriveController::on_configure(
     velocity_command_subscriber_ = get_node()->create_subscription<Twist>(
       DEFAULT_COMMAND_TOPIC, rclcpp::SystemDefaultsQoS(), [this](
         const std::shared_ptr<Twist> msg) -> void {
+        std::lock_guard<std::mutex> lock(subscription_mutex_);
         if (!subscriber_is_active_) {
           RCLCPP_WARN(
             get_node()->get_logger(), "Can't accept new commands. subscriber is inactive");
@@ -436,17 +439,17 @@ controller_interface::CallbackReturn MecanumDriveController::on_configure(
       get_node()->create_subscription<geometry_msgs::msg::Twist>(
       DEFAULT_COMMAND_UNSTAMPED_TOPIC, rclcpp::SystemDefaultsQoS(),
       [this](const std::shared_ptr<geometry_msgs::msg::Twist> msg) -> void {
+        std::lock_guard<std::mutex> lock(subscription_mutex_);
         if (!subscriber_is_active_) {
           RCLCPP_WARN(
             get_node()->get_logger(), "Can't accept new commands. subscriber is inactive");
           return;
         }
 
-        // Write fake header in the stored stamped command
-        std::shared_ptr<Twist> twist_stamped;
-        received_velocity_msg_ptr_.get(twist_stamped);
+        auto twist_stamped = std::make_shared<Twist>();
         twist_stamped->twist = *msg;
         twist_stamped->header.stamp = get_node()->get_clock()->now();
+        received_velocity_msg_ptr_.set(std::move(twist_stamped));
       });
   }
 
@@ -529,6 +532,7 @@ controller_interface::CallbackReturn MecanumDriveController::on_activate(
     return controller_interface::CallbackReturn::ERROR;
   }
 
+  std::lock_guard<std::mutex> lock(subscription_mutex_);
   is_halted = false;
   subscriber_is_active_ = true;
 
@@ -539,7 +543,15 @@ controller_interface::CallbackReturn MecanumDriveController::on_activate(
 controller_interface::CallbackReturn MecanumDriveController::on_deactivate(
   const rclcpp_lifecycle::State &)
 {
+  std::lock_guard<std::mutex> lock(subscription_mutex_);
   subscriber_is_active_ = false;
+  halt();
+  is_halted = true;
+  received_velocity_msg_ptr_.set(std::make_shared<Twist>());
+  if (!previous_commands_.empty()) {
+    previous_commands_.front() = Twist{};
+    previous_commands_.back() = Twist{};
+  }
   return controller_interface::CallbackReturn::SUCCESS;
 }
 
@@ -565,6 +577,7 @@ controller_interface::CallbackReturn MecanumDriveController::on_error(
 
 bool MecanumDriveController::reset()
 {
+  std::lock_guard<std::mutex> lock(subscription_mutex_);
   odometry_.resetOdometry();
 
   // release the old queue
@@ -586,17 +599,24 @@ bool MecanumDriveController::reset()
 }
 
 controller_interface::CallbackReturn MecanumDriveController::on_shutdown(
-  const rclcpp_lifecycle::State &)
+  const rclcpp_lifecycle::State & state)
 {
+  if (state.id() == State::PRIMARY_STATE_ACTIVE) {
+    return on_deactivate(state);
+  }
   return controller_interface::CallbackReturn::SUCCESS;
 }
 
 void MecanumDriveController::halt()
 {
-  registered_front_left_wheel_handle_->velocity.get().set_value(0.0);
-  registered_front_right_wheel_handle_->velocity.get().set_value(0.0);
-  registered_rear_left_wheel_handle_->velocity.get().set_value(0.0);
-  registered_rear_right_wheel_handle_->velocity.get().set_value(0.0);
+  for (auto * wheel : {registered_front_left_wheel_handle_.get(),
+    registered_front_right_wheel_handle_.get(), registered_rear_left_wheel_handle_.get(),
+    registered_rear_right_wheel_handle_.get()})
+  {
+    if (wheel) {
+      wheel->velocity.get().set_value(0.0);
+    }
+  }
 }
 
 controller_interface::CallbackReturn

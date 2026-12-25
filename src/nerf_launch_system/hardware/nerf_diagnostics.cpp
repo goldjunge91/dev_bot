@@ -56,6 +56,7 @@ void NerfDiagnostics::set_connected(bool connected) {
 
 void NerfDiagnostics::set_armed(bool armed) {
     armed_.store(armed, std::memory_order_relaxed);
+    feedback_valid_.store(true);
 }
 
 void NerfDiagnostics::note_write_failure() {
@@ -69,11 +70,14 @@ void NerfDiagnostics::note_read_cycle() {
 void NerfDiagnostics::connection_task(diagnostic_updater::DiagnosticStatusWrapper &stat) {
     const bool connected = connected_.load(std::memory_order_relaxed);
     const bool armed = armed_.load(std::memory_order_relaxed);
+    const bool valid = connected && feedback_valid_.load();
     const uint64_t write_fail = write_failures_.load(std::memory_order_relaxed);
 
     if (!connected) {
         stat.summary(diagnostic_msgs::msg::DiagnosticStatus::ERROR,
                      "Serial port to Nerf launcher is not open");
+    } else if (!valid) {
+        stat.summary(diagnostic_msgs::msg::DiagnosticStatus::WARN, "Firmware state unknown");
     } else if (write_fail > 0) {
         stat.summary(diagnostic_msgs::msg::DiagnosticStatus::WARN,
                      "At least one serial write has failed since startup");
@@ -83,7 +87,8 @@ void NerfDiagnostics::connection_task(diagnostic_updater::DiagnosticStatusWrappe
 
     stat.add("device", device_);
     stat.add("baud_rate", baud_rate_);
-    stat.add("armed", armed);
+    if (valid) stat.add("armed", armed);
+    else stat.add("armed", "unknown");
     stat.add("write_failures_total", write_fail);
 }
 

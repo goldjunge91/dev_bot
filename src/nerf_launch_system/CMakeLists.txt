@@ -26,6 +26,7 @@ add_library(
   nerf_system SHARED
   hardware/nerf_command_logic.cpp hardware/nerf_communication.cpp
   hardware/nerf_diagnostics.cpp hardware/nerf_system.cpp)
+target_compile_features(nerf_system PUBLIC cxx_std_17)
 
 target_include_directories(
   nerf_system

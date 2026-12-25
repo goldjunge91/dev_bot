@@ -47,6 +47,7 @@ public:
      * @param cmd Befehl-String (z.B. "ARM", "SHOT 80")
      */
     void send_command(const std::string &cmd);
+    std::string read_available();
 
 private:
     LibSerial::SerialPort serial_port_;

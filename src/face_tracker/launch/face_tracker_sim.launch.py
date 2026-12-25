@@ -17,7 +17,6 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.conditions import UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
@@ -35,7 +34,7 @@ def generate_launch_description():
         [
             DeclareLaunchArgument(
                 "detect_only",
-                default_value="false",
+                default_value="true",
                 description="Nur Detektion (keine Bewegung des Roboters)",
             ),
             # --- SIMULATION ONLY ---
@@ -53,8 +52,9 @@ def generate_launch_description():
                 launch_arguments={
                     "image_topic": "/camera/image_raw",
                     "params_file": params_file,
+                    "detect_only": detect_only,
+                    "use_sim_time": "true",
                 }.items(),
-                condition=UnlessCondition(detect_only),
             ),
         ]
     )

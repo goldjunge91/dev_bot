@@ -16,6 +16,9 @@
       joint_state_broadcaster:
         type: joint_state_broadcaster/JointStateBroadcaster
 
+      sim_flywheels:
+        type: velocity_controllers/JointGroupVelocityController
+
       shooter_controller:
         type: velocity_controllers/JointGroupVelocityController
 
@@ -101,6 +104,10 @@
 
   joint_state_broadcaster:
     ros__parameters: {}
+
+  sim_flywheels:
+    ros__parameters:
+      joints: [flywheel_left_joint, flywheel_right_joint]
 
   shooter_controller:
     ros__parameters:

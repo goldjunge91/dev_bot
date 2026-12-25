@@ -1,5 +1,10 @@
 <?xml version='1.0' encoding='utf-8'?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="nerf_launch_system">
+    <!-- Standalone and physical drivers keep their existing joint contract. -->
+    <xacro:arg name="nerf_display_only" default="false"/>
+    <xacro:arg name="sim_flywheels" default="false"/>
+    <xacro:property name="static_nerf" value="$(arg nerf_display_only)"/>
+    <xacro:property name="spin_visuals" value="$(arg sim_flywheels)"/>
     <link name="bottom_plate">
         <inertial>
             <origin xyz="0.07506008367977571 0.06788755296524361 -0.015949194976296238" rpy="0.0 0.0 0.0" />
@@ -162,7 +167,7 @@
             </geometry>
         </visual>
     </link>
-    <joint name="trigger_joint" type="revolute">
+    <joint name="trigger_joint" type="${'fixed' if static_nerf else 'revolute'}">
         <origin xyz="0.08882309 0.10354221000000001 -0.00119223" rpy="-1.5707963267948943 -3.374960801568061e-11 -1.570862213919093" />
         <parent link="bottom_plate" />
         <child link="motor_bracket" />
@@ -193,15 +198,25 @@
         <parent link="motor_bracket" />
         <child link="motor_right" />
     </joint>
-    <joint name="flywheel_right_joint" type="fixed">
+    <joint name="flywheel_right_joint" type="${'continuous' if spin_visuals else 'fixed'}">
         <origin xyz="0.0 -7.800000000000029e-06 -0.0175" rpy="1.5707963267948966 -7.224685652388453e-18 -2.3543024464062444e-21" />
         <parent link="motor_right" />
         <child link="flywheel_right" />
+        <xacro:if value="$(arg sim_flywheels)">
+            <axis xyz="0 1 0"/>
+            <limit effort="0.1" velocity="20"/>
+            <dynamics damping="0.001"/>
+        </xacro:if>
     </joint>
-    <joint name="flywheel_left_joint" type="fixed">
+    <joint name="flywheel_left_joint" type="${'continuous' if spin_visuals else 'fixed'}">
         <origin xyz="0.0 -7.810000000000317e-06 -0.0175" rpy="1.5707963267948966 -1.0870161501361781e-16 -2.35430244640625e-21" />
         <parent link="motor_left" />
         <child link="flywheel_left" />
+        <xacro:if value="$(arg sim_flywheels)">
+            <axis xyz="0 1 0"/>
+            <limit effort="0.1" velocity="20"/>
+            <dynamics damping="0.001"/>
+        </xacro:if>
     </joint>
     <joint name="motor_bracket_torret_on_motor_bracket" type="fixed">
         <origin xyz="0.11710034290805325 0.0007477600039520603 -0.01370000462490558" rpy="-1.570796326761147 -1.5707304396707 3.141592653589793" />
@@ -218,7 +233,7 @@
         <parent link="motor_bracket" />
         <child link="Servo_dart_pusher" />
     </joint>
-    <joint name="dart_pusher_joint" type="continuous">
+    <joint name="dart_pusher_joint" type="${'fixed' if static_nerf else 'continuous'}">
         <origin xyz="0.004999060000000002 0.014171329999999998 0.013443680000000003" rpy="1.5707963267948966 2.7571572048402603e-21 -2.354302446406244e-21" />
         <parent link="Servo_dart_pusher" />
         <child link="pusher_servo_part" />
@@ -258,7 +273,7 @@
                 <inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0.0" iyz="0.0" ixz="0.0" />
             </inertial>
         </link>
-        <joint name="system_arming_joint" type="revolute">
+        <joint name="system_arming_joint" type="${'fixed' if static_nerf else 'revolute'}">
             <parent link="bottom_plate"/>
             <child link="arming_switch_link"/>
             <origin xyz="0 0 0" rpy="0 0 0"/>

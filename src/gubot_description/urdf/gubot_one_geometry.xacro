@@ -19,7 +19,8 @@
     </joint>
     <link name="body_link">
         <visual>
-            <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+            <!-- Align the native STL bounding box with the centred chassis collision. -->
+            <origin xyz="${-4.25 * chassis_mesh_scale_x} 0 ${10.08 * chassis_mesh_scale_z}" rpy="0 0 0"/>
             <geometry>
                 <mesh filename="file://$(find gubot_description)/meshes/bases/waffle_pi_base.stl"
                       scale="${chassis_mesh_scale_x} ${chassis_mesh_scale_y} ${chassis_mesh_scale_z}"/>
@@ -61,6 +62,6 @@
     <!-- WHEELS (wie Referenz: fl/fr/rl/rr_wheel_joint, parent=body_link, axis=Y, RPY=0) -->
     <xacro:mecanum_wheel prefix="fl" x_reflect="1"  y_reflect="1"  mesh="mecanum_b"/>
     <xacro:mecanum_wheel prefix="fr" x_reflect="1"  y_reflect="-1" mesh="mecanum_a"/>
-    <xacro:mecanum_wheel prefix="rl" x_reflect="-1" y_reflect="1"  mesh="mecanum_b"/>
-    <xacro:mecanum_wheel prefix="rr" x_reflect="-1" y_reflect="-1" mesh="mecanum_a"/>
+    <xacro:mecanum_wheel prefix="rl" x_reflect="-1" y_reflect="1"  mesh="mecanum_a"/>
+    <xacro:mecanum_wheel prefix="rr" x_reflect="-1" y_reflect="-1" mesh="mecanum_b"/>
 </robot>

@@ -20,7 +20,7 @@
     <xacro:property name="chassis_mesh_scale_y" value="${0.001 * chassis_width / chassis_mesh_native_width}"/>
     <xacro:property name="chassis_mesh_scale_z" value="${0.001 * chassis_height / chassis_mesh_native_height}"/>
 
-    <!-- 100mm Aluminum-Mecanum-Rad (mecanum_a.dae=R, mecanum_b.dae=L); ersetzt den
+    <!-- 100mm Aluminum-Mecanum-Rad (mecanum_a.dae=fr/rl, mecanum_b.dae=fl/rr); ersetzt den
          urspruenglichen 33mm-Platzhalter, echte Raeder sind die 100mm-Mecanum-Raeder. -->
     <xacro:property name="wheel_radius" value="${dims['wheel_radius']}"/>
     <xacro:property name="wheel_thickness" value="${dims['wheel_thickness']}"/>
@@ -36,8 +36,8 @@
 
     <!-- Gazebo-Reibungsmodell der Mecanum-Raeder (nur Simulation) -->
     <xacro:property name="wheel_mu" value="0.8"/>
-    <xacro:property name="wheel_mu2" value="0.2"/>
-    <xacro:property name="wheel_slip1" value="0.035"/>
+    <xacro:property name="wheel_mu2" value="0.0"/>
+    <xacro:property name="wheel_slip1" value="0.0"/>
 
     <!-- IMU-Simulationsrate -->
     <xacro:property name="imu_update_rate" value="25"/>

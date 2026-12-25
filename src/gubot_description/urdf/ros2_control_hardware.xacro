@@ -7,7 +7,7 @@
     <xacro:arg name="drive_device" default="/dev/serial/by-id/usb-Raspberry_Pi_Pico_50443405786ACA1C-if00"/>
     <xacro:arg name="drive_baud_rate" default="115200"/>
     <xacro:arg name="drive_loop_rate" default="30"/>
-    <xacro:arg name="drive_timeout_ms" default="1000"/>
+    <xacro:arg name="drive_timeout_ms" default="50"/>
     <xacro:arg name="enc_counts_per_rev" default="3436"/>
     <xacro:arg name="nerf_tilt_min" default="-0.52"/>
     <xacro:arg name="nerf_tilt_max" default="0.52"/>

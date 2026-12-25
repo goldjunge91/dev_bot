@@ -86,7 +86,7 @@ def generate_launch_description():
     detect_node = Node(
         package="face_tracker",
         executable="detect_face",
-        parameters=[params_file, {"target_person": target_person}],
+        parameters=[params_file, {"target_person": target_person, "use_sim_time": use_sim_time}],
         remappings=[("/image_in", image_topic)],
         condition=UnlessCondition(follow_only),
     )
@@ -106,13 +106,6 @@ def generate_launch_description():
         condition=UnlessCondition(detect_only),
     )
 
-    fire_node = Node(
-        package="face_tracker",
-        executable="fire_at_face",
-        parameters=[params_file, {"target_person": target_person}],
-        condition=UnlessCondition(detect_only),
-    )
-
     return LaunchDescription(
         [
             params_file_dec,
@@ -125,6 +118,5 @@ def generate_launch_description():
             allow_search_dec,
             detect_node,
             follow_node,
-            fire_node,
         ]
     )

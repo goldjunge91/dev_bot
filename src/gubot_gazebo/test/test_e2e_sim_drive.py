@@ -16,7 +16,7 @@ E2E-Test: Headless-Sim-Bringup + Seitwaertsfahrt (Mecanum-fdir1-Kanarienvogel).
 
 Startet die komplette Simulation headless, wartet auf /odometry/filtered
 (EKF laeuft => Controller + Bridge + Sensorik stehen) und faehrt dann
-seitwaerts ueber /cmd_vel_joy. Eine echte Y-Verschiebung beweist, dass
+seitwaerts ueber /cmd_vel_joy. Die Gazebo-Weltposition belegt, dass
 die fdir1-Reibungsvektoren der Mecanum-Raeder korrekt sind.
 
 Nur aktiv mit GUBOT_E2E=1 (CMake-Option GUBOT_E2E registriert den Test;
@@ -24,8 +24,11 @@ der Modul-Guard schuetzt vor der Root-pytest-Collection).
 """
 
 import os
+import re
+import subprocess
 import time
 import unittest
+import uuid
 
 import pytest
 
@@ -41,7 +44,11 @@ import launch_testing.actions  # noqa: E402
 import rclpy  # noqa: E402
 from ament_index_python.packages import get_package_share_directory  # noqa: E402
 from geometry_msgs.msg import Twist  # noqa: E402
-from launch.actions import IncludeLaunchDescription  # noqa: E402
+from launch.actions import (  # noqa: E402
+    IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler, SetEnvironmentVariable,
+    SetLaunchConfiguration,
+)
+from launch.event_handlers import OnShutdown  # noqa: E402
 from launch.launch_description_sources import (  # noqa: E402
     PythonLaunchDescriptionSource,
 )
@@ -54,6 +61,25 @@ DRIVE_RATE_HZ = 20.0
 LATERAL_SPEED = 0.3
 MIN_LATERAL_DISPLACEMENT = 0.10  # m
 MAX_FORWARD_RATIO = 0.5  # |dx| < 0.5 * |dy|
+TEST_PARTITION = "gubot_e2e_" + uuid.uuid4().hex
+
+
+def gazebo_environment():
+    return dict(os.environ, IGN_PARTITION=TEST_PARTITION, GZ_PARTITION=TEST_PARTITION)
+
+
+def world_position():
+    """Read the simulated body itself, independent of encoder odometry."""
+    raw = subprocess.check_output(
+        ["ign", "topic", "-e", "-n", "1", "-t", "/world/default/dynamic_pose/info"],
+        env=gazebo_environment(),
+        text=True,
+        timeout=10,
+    )
+    body = raw.split('name: "gubot_one"', 1)[1].split("orientation {", 1)[0]
+    position = body.split("position {", 1)[1].split("}", 1)[0]
+    fields = dict(re.findall(r"([xy]): (\S+)", position))
+    return float(fields.get("x", 0)), float(fields.get("y", 0))
 
 
 def generate_test_description():
@@ -73,7 +99,18 @@ def generate_test_description():
             "use_nerf_hardware": "false",
         }.items(),
     )
-    return launch.LaunchDescription([sim_launch, launch_testing.actions.ReadyToTest()])
+    return launch.LaunchDescription([
+        SetEnvironmentVariable("IGN_PARTITION", TEST_PARTITION),
+        SetEnvironmentVariable("GZ_PARTITION", TEST_PARTITION),
+        # Allow discovery and server cleanup on slow WSL hosts before escalation.
+        SetLaunchConfiguration("sigterm_timeout", "20"),
+        # Both the test runner and gz_sim can request shutdown.
+        RegisterEventHandler(OnShutdown(
+            on_shutdown=[OpaqueFunction(function=stop_server)], handle_once=True,
+        )),
+        sim_launch,
+        launch_testing.actions.ReadyToTest(),
+    ])
 
 
 class TestSimLateralDrive(unittest.TestCase):
@@ -113,6 +150,7 @@ class TestSimLateralDrive(unittest.TestCase):
         self._wait_for_odom()
         # Kurze Beruhigungsphase, dann Startpose merken
         self._spin_for(2.0)
+        world_x, world_y = world_position()
         start = self.odom_msgs[-1].pose.pose.position
 
         cmd = Twist()
@@ -132,8 +170,15 @@ class TestSimLateralDrive(unittest.TestCase):
         dy = end.y - start.y
         self.node.get_logger().info(f"E2E-Fahrt: dx={dx:.3f} m, dy={dy:.3f} m")
 
+        end_x, end_y = world_position()
+        self.node.get_logger().info(
+            f"Gazebo dx={end_x - world_x:.3f} m, dy={end_y - world_y:.3f} m"
+        )
+        self.assertGreater(end_y - world_y, MIN_LATERAL_DISPLACEMENT)
+        self.assertLess(abs(end_x - world_x), MAX_FORWARD_RATIO * (end_y - world_y))
+        self.assertAlmostEqual(end_y - world_y, dy, delta=max(0.06, abs(dy) * 0.15))
         self.assertGreater(
-            abs(dy),
+            dy,
             MIN_LATERAL_DISPLACEMENT,
             f"Keine Seitwaertsbewegung (dy={dy:.3f} m) — fdir1 defekt?",
         )
@@ -144,13 +189,29 @@ class TestSimLateralDrive(unittest.TestCase):
         )
 
 
+def stop_server(context):
+    """Stop only the private server after launch_testing finishes the drive."""
+    subprocess.run(
+        ["ign", "service", "-s", "/server_control",
+         "--reqtype", "ignition.msgs.ServerControl",
+         "--reptype", "ignition.msgs.Boolean", "--timeout", "3000",
+         "--req", "stop: true"],
+        env=gazebo_environment(), timeout=6,
+    )
+    server_running()  # Allow one discovery interval before the wrapper receives SIGINT.
+
+
+def server_running():
+    services = subprocess.check_output(
+        ["ign", "service", "-l"], env=gazebo_environment(), text=True, timeout=8,
+    )
+    return "/server_control" in services.splitlines()
+
+
 @launch_testing.post_shutdown_test()
 class TestAfterShutdown(unittest.TestCase):
-    """Nach dem Shutdown: tolerant gegenueber gz-Exit-Codes."""
+    """Verify cleanup in the isolated Gazebo partition."""
 
-    def test_no_hard_crash(self, proc_info):
-        """Toleriert unsaubere gz-Exits auf SIGINT/SIGTERM."""
-        # Bewusst permissiv: launch_testing meldet Prozess-Exits selbst;
-        # dieser Platzhalter dokumentiert die Absicht und kann spaeter
-        # verschaerft werden.
-        self.assertTrue(True)
+    def test_server_stopped(self):
+        """Check that the server did not outlive the launcher."""
+        self.assertFalse(server_running())

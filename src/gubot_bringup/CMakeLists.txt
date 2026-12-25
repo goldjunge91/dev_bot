@@ -11,6 +11,7 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_launch_args test/test_launch_args.py TIMEOUT 60)
 endif()
 
-install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY config DESTINATION share/${PROJECT_NAME} OPTIONAL)
 
 ament_package()

@@ -43,7 +43,7 @@ def generate_launch_description():
     enabled = LaunchConfiguration("enabled")
     enabled_dec = DeclareLaunchArgument(
         "enabled",
-        default_value="true",
+        default_value="false",
         description="Patrol sofort beim Start aktivieren.",
     )
 

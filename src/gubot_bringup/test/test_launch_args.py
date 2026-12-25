@@ -15,7 +15,8 @@
 """Tests for verifying launch file syntax and start script behavior."""
 
 import os
-import stat
+from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -54,56 +55,29 @@ def test_start_robot_sh_execution_dry_run():
     Mock ersetzt wird. So wird sichergestellt, dass keine
     Variablen-Initialisierungsfehler (--face) mehr auftreten.
     """
-    script_content = """#!/bin/bash
-    source /opt/ros/humble/setup.bash
-
-    # Fake ros2 command to prevent actual launch
-    ros2() {
-        if [[ "$1" == "launch" ]]; then
-            echo "Mocked ros2 launch. Args: ${@}"
-            return 0
-        fi
-        command ros2 "$@"
-    }
-
-    export -f ros2
-
-    # Run the script with and without --face to ensure no malformed arguments
-    bash ./src/gubot_utils/scripts/start_robot.sh --target schatz
-    bash ./src/gubot_utils/scripts/start_robot.sh --face --target schatz
-    """
-
-    # Mock-Script innerhalb des Workspace anlegen (Projektregel: nicht nach
-    # /tmp schreiben) und nach dem Test aufräumen
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        suffix=".sh",
-        prefix="test_start_robot_",
-        dir=_TEST_DIR,
-        delete=False,
-    ) as f:
-        f.write(script_content)
-        test_sh_path = f.name
-
-    try:
-        os.chmod(test_sh_path, os.stat(test_sh_path).st_mode | stat.S_IXUSR)
+    # Recreate the workspace layout with an inert setup and launch command.
+    # This works even when the real install directory lives in the WSL cache.
+    with tempfile.TemporaryDirectory(dir=_TEST_DIR) as tmp:
+        root = Path(tmp)
+        relative = Path("src/gubot_utils/scripts/start_robot.sh")
+        script = root / relative
+        script.parent.mkdir(parents=True)
+        shutil.copyfile(Path(_WORKSPACE_DIR) / relative, script)
+        (root / "install").mkdir()
+        (root / "install/setup.bash").write_text('ros2() { echo "Mocked ros2 $*"; }\n')
+        for args, expected in (([], "false"), (["--face"], "true")):
+            result = subprocess.run(
+                ["bash", str(script), *args, "--target", "schatz"],
+                cwd=root, capture_output=True, text=True, timeout=10,
+            )
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert "Mocked ros2 launch gubot_bringup" in result.stdout
+            assert f"launch_face_tracker:={expected}" in result.stdout.split()
+            assert "auto_arm:=false" in result.stdout.split()
 
         result = subprocess.run(
-            ["bash", test_sh_path],
-            cwd=_WORKSPACE_DIR,
-            capture_output=True,
-            text=True,
+            ["bash", str(script), "--target"],
+            cwd=root, capture_output=True, text=True, timeout=10,
         )
-
-        assert (
-            result.returncode == 0
-        ), f"Fehler beim Ausführen von start_robot.sh:\n{result.stderr}"
-        assert (
-            "malformed launch argument" not in result.stderr
-        ), "Fehler: malformed launch argument gefunden!"
-        assert (
-            "launch_face_tracker:=false" in result.stdout
-            or "launch_face_tracker:=true" in result.stdout
-        )
-    finally:
-        os.unlink(test_sh_path)
+        assert result.returncode == 2
+        assert "Mocked ros2" not in result.stdout

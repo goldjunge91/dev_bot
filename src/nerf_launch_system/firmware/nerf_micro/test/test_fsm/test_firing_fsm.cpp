@@ -131,7 +131,9 @@ TEST_F(FiringFSMTest, ArmingSequence_IdleToArmed) {
     EXPECT_FALSE(fsm->isArmed());
     EXPECT_EQ(attachESCsCalls, 0);  // attachESCs passiert erst in ARMED-entry
 
-    // Naechster Zyklus -> ARMED (kein Timer, delay() ist entry-Aktion)
+    runCycle();
+    EXPECT_FALSE(fsm->isArmed());
+    advanceMillis(Config::ARM_DELAY_MS);
     runCycle();
     EXPECT_EQ(fsm->getCurrentState(), FiringState::ARMED);
     EXPECT_TRUE(fsm->isArmed());
@@ -196,6 +198,29 @@ TEST_F(FiringFSMTest, FullFireSequence) {
 // ============================================================================
 // TEST 5: ESC_TEST
 // ============================================================================
+TEST_F(FiringFSMTest, StopDuringArmingDoesNotWaitForDelay) {
+    fsm->triggerArming();
+    runCycle();
+    fsm->triggerDisarming();
+    runCycle();
+    advanceMillis(Config::ARM_DELAY_MS);
+    runCycle();
+    EXPECT_FALSE(fsm->isArmed());
+    EXPECT_EQ(attachESCsCalls, 0);
+}
+
+TEST_F(FiringFSMTest, EscTestStopsEvenWithoutAnotherHostCommand) {
+    armFSM();
+    fsm->triggerEscTest(10);
+    runCycle();
+    advanceMillis(Config::ESC_TEST_LIMIT_MS);
+    runCycle();
+    EXPECT_EQ(lastFlywheelPower, 0);
+    EXPECT_FALSE(fsm->isArmed());
+    runCycle();
+    EXPECT_EQ(detachESCsCalls, 1);
+}
+
 TEST_F(FiringFSMTest, EscTest_ArmedToEscTestToDisarming) {
     armFSM();
     resetCounters();
@@ -370,6 +395,7 @@ TEST_F(FiringFSMTest, CallbacksVerification) {
     EXPECT_EQ(attachESCsCalls, 0);
 
     // ARMED entry -> attachESCs wird aufgerufen
+    advanceMillis(Config::ARM_DELAY_MS);
     runCycle();
     EXPECT_EQ(fsm->getCurrentState(), FiringState::ARMED);
     EXPECT_EQ(attachESCsCalls, 1);

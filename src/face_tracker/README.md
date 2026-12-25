@@ -16,8 +16,8 @@ Uses the `face_recognition` library for face detection and identification agains
 
 ## Launch Files
 
-- `face_tracker.launch.py` – Main face tracking pipeline (detect + follow + fire)
-- `face_tracker_sim.launch.py` – Face tracking configured for Gazebo simulation
+- `face_tracker.launch.py` – Detection and optional following. The launch files leave `fire_at_face` off.
+- `face_tracker_sim.launch.py` – Gazebo camera detection with simulation time
 - `face_tracker_udp.launch.py` – Face tracking with UDP camera stream for remote processing
 
 ### `face_tracker.launch.py` arguments
@@ -30,14 +30,14 @@ Uses the `face_recognition` library for face detection and identification agains
 | `use_sim_time` | `false` | Enable sim time (Gazebo). |
 | `image_topic` | `/camera/image_raw` | Input image topic for `detect_face`. |
 | `cmd_vel_topic` | `/cmd_vel_tracker` | Output topic for drive commands (twist_mux input, priority 20). |
-| `target_person` | `""` (empty) | Person to track/fire at (empty = any face). |
+| `target_person` | `""` (empty) | Person to follow (empty = any face). |
 | `allow_search` | `false` | Rotate the robot to search when no face is visible. |
 
 ### `face_tracker_sim.launch.py` arguments
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `detect_only` | `false` | Detection only, robot does not move. |
+| `detect_only` | `true` | Detection only, robot does not move. |
 
 Wraps `face_tracker.launch.py` with `image_topic:=/camera/image_raw`
 (images come from Gazebo via `ros_gz_bridge`, no camera driver started).

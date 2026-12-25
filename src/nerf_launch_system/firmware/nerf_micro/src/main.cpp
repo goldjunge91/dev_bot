@@ -77,8 +77,11 @@ void loop() {
     // Banner bei jedem neuen USB-Connect (DTR rising edge). Der 32u4 resettet
     // beim Oeffnen des Monitors NICHT (anders als ein UNO) — ohne dies bleibt
     // ein nach dem Boot geoeffneter Monitor stumm und die Firmware wirkt tot.
-    // Die ROS2-Seite liest nie vom Serial (write-only), Banner stoert sie nicht.
+    // Drop any pending actuation on loss of the USB host.
     bool usbConnected = (bool)Serial;
+    if (usbWasConnected && !usbConnected) {
+        nerf.getFSM().triggerDisarming();
+    }
     if (usbConnected && !usbWasConnected) {
         Help::printStartup(nerf.getShotZero(), tiltCtrl.getNeutral(), nerf.getShotDur());
     }
