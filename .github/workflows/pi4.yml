@@ -5,6 +5,9 @@ on:
     branches: [main, humble_v2]
     paths:
       - '.github/workflows/pi4.yml'
+      - 'docker/gubot.py'
+      - 'docker/compose.gubot_one.yaml'
+      - 'docker/check-pi.sh'
       - 'docker/pi4/**'
       - 'src/gubot_bringup/**'
       - 'src/gubot_controller/**'
@@ -38,10 +41,10 @@ jobs:
         run: |
           test "$(uname -m)" = aarch64
           docker buildx version
-          python3 -B -m unittest discover -s docker/pi4
+          python3 -B docker/gubot.py pi test
 
       - name: Build, smoke test and export the Pi image
-        run: python3 -B docker/pi4/ship.py build --export "$RUNNER_TEMP/pi4"
+        run: python3 -B docker/gubot.py pi build --export "$RUNNER_TEMP/pi4"
 
       - name: Test container switching without hardware
         run: |

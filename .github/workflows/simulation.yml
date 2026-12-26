@@ -1,0 +1,53 @@
+name: Gubot Gazebo AMD64
+
+on:
+  push:
+    branches: [main, humble_v2]
+    paths:
+      - '.github/workflows/simulation.yml'
+      - 'docker/gubot.py'
+      - 'docker/Dockerfile.simulation*'
+      - 'docker/compose.simulation.yaml'
+      - 'docker/compose.gui.yaml'
+      - 'docker/sim/**'
+      - 'src/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Verify native AMD64 and GUI configuration
+        run: |
+          test "$(uname -m)" = x86_64
+          DISPLAY=:0 docker compose -f docker/compose.simulation.yaml -f docker/compose.gui.yaml config -q
+          df -h /
+
+      - name: Build ROS 2 Humble and Gazebo Fortress
+        run: python3 -B docker/gubot.py sim build
+
+      - name: Check headless startup and readiness
+        run: |
+          python3 -B docker/gubot.py sim start || { python3 -B docker/gubot.py sim logs; exit 1; }
+          python3 -B docker/gubot.py sim status
+          python3 -B docker/gubot.py sim stop
+
+      - name: Test Mecanum drive, stop, dashboard, RViz, SLAM and Nav2
+        timeout-minutes: 12
+        run: python3 -B docker/gubot.py sim test
+
+      - name: Stop the simulation project
+        if: always()
+        run: python3 -B docker/gubot.py sim stop

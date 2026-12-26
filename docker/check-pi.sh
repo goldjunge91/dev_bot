@@ -24,6 +24,7 @@ local_docker() {
     docker --host unix:///var/run/docker.sock "$@"
 }
 if command -v docker >/dev/null; then
+    local_docker compose version || missing "Docker Compose Plugin fehlt"
     if server=$(local_docker version --format '{{.Server.Os}}/{{.Server.Arch}}'); then
         printf 'Docker  %s\n' "$server"
         [[ $server == linux/arm64 ]] || missing "Lokaler Docker-Server ist kein linux/arm64"

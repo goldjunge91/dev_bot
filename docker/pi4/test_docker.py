@@ -1,4 +1,4 @@
-"""Opt-in local Docker transaction test. Only disposable containers with no devices/network."""
+"""Test Compose creation without starting ROS, then switch isolated dummy containers."""
 import io
 import json
 import tarfile
@@ -10,11 +10,37 @@ import tempfile
 import activate
 
 
+def check_compose(image, work):
+    activate.ROOT = Path(work)
+    activate.PICO = Path("/dev/null")
+    activate.DDS = activate.ROOT / "test.xml"
+    activate.DDS.write_text("<CycloneDDS/>")
+    image_id = json.loads(activate.docker("image", "inspect", image))[0]["Id"]
+    candidate = activate.prepare(image_id, image)
+    try:
+        info = activate.inspect(candidate)
+        host = info["HostConfig"]
+        activate.require(info["State"]["Status"] == "created", "Unexpected container start")
+        activate.require(info["Config"]["Cmd"] == ["base"] and
+                         info["Config"]["User"] == "gubot", "Wrong base profile")
+        activate.require(not host["Privileged"] and host["NetworkMode"] == "host" and
+                         host["RestartPolicy"]["Name"] == "no", "Unexpected host settings")
+        activate.require([d["PathOnHost"] for d in host["Devices"]] == ["/dev/null"],
+                         "Unexpected device mapping")
+        activate.require([(m["Destination"], m["RW"]) for m in info["Mounts"]] ==
+                         [("/etc/gubot-dds.xml", False)], "Wrong DDS mount")
+        print("Compose candidate verified without starting it")
+    finally:
+        activate.docker("rm", candidate)
+
+
 def main(image):
     activate.DOCKER = ["docker"]
     ids = []
     with tempfile.TemporaryDirectory() as work:
         activate.STATE = Path(work) / "test.json"
+        if sys.platform == "linux":
+            check_compose(image, work)
         # Fixture replaces the ROS probe in these three disposable containers only.
         probe = b"#!/bin/sh\n[ \"$1\" = health ]\n"
         fixture = io.BytesIO()

@@ -1,46 +1,23 @@
-# Quick Start
-#
-# 1. Run `xhost +local:docker && docker compose -f compose.simulation.yaml up` on the laptop
-#    (optionally you can chang `gpu-config` -> `cpu config`).
-# 2. Open a shell inside a docker container `docker compose -f compose.simulation.yaml exec -it rosbot bash`
-# 3. Run `ros2 run teleop_twist_keyboard teleop_twist_keyboard` inside the container
-
-x-common-config:
-  &common-config
-  network_mode: host
-  ipc: host
-  env_file:
-    - .env
-
-x-gpu-config:
-  &gpu-config
-  runtime: nvidia
-  environment:
-    - RMW_IMPLEMENTATION=rmw_fastrtps_cpp
-    - FASTRTPS_DEFAULT_PROFILES_FILE=/udp_profiles.xml
-    - DISPLAY=${DISPLAY:?err}
-    - NVIDIA_VISIBLE_DEVICES=all
-    - NVIDIA_DRIVER_CAPABILITIES=all
-
-x-cpu-config:
-  &cpu-config
-  environment:
-    - RMW_IMPLEMENTATION=rmw_fastrtps_cpp
-    - FASTRTPS_DEFAULT_PROFILES_FILE=/udp_profiles.xml
-    - DISPLAY=${DISPLAY:?err}
-
+name: gubot-simulation
 services:
-  gubot:
-    # image: husarion/rosbot-gazebo:humble
+  sim:
+    image: gubot-simulation:local
+    platform: linux/amd64
+    pull_policy: never
     build:
       context: ..
       dockerfile: docker/Dockerfile.simulation
-    <<: [ *common-config, *gpu-config]
-    devices:
-      - /dev/dri:/dev/dri
-      - /dev/input:/dev/input:ro # Joystick
-    volumes:
-      - /tmp/.X11-unix:/tmp/.X11-unix:rw
-      - ./dds-config-udp.xml:/udp_profiles.xml:ro
-    command: >
-      ros2 launch gubot_gazebo simulation.launch.py
+    init: true
+    shm_size: 1gb
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "/entrypoint", "health"]
+      start_period: 120s
+      interval: 15s
+      timeout: 12s
+      retries: 3
+networks:
+  default:
+    internal: true

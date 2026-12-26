@@ -3,4 +3,5 @@
 *.py text eol=lf
 *.cmd text eol=crlf
 Dockerfile text eol=lf
+Dockerfile.* text eol=lf
 Dockerfile.dockerignore text eol=lf

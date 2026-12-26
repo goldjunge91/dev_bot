@@ -1,0 +1,22 @@
+services:
+  sim:
+    user: "${GUBOT_USER:-10001:10001}"
+    command: ["gui"]
+    environment:
+      HOME: /tmp
+      DISPLAY: "${DISPLAY:?Set DISPLAY for X11 or use headless mode}"
+      QT_X11_NO_MITSHM: "1"
+      XAUTHORITY: /tmp/gubot.xauth
+    volumes:
+      - type: bind
+        source: /tmp/.X11-unix
+        target: /tmp/.X11-unix
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${XAUTHORITY:-/dev/null}"
+        target: /tmp/gubot.xauth
+        read_only: true
+        bind:
+          create_host_path: false

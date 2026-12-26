@@ -102,20 +102,25 @@ def inspect(cid):
     return item
 
 
-def prepare(image):
+def prepare(image, tag):
     token = uuid.uuid4().hex[:12]
     # Snapshot the external DDS settings so rollback restores them too.
     config = ROOT / f"dds-{token}.xml"
     config.write_bytes(DDS.read_bytes())
     config.chmod(0o644)
-    cid = docker("create", "--name", f"gubot-pi4-{token}", "--label", LABEL + "=base",
-                 "--network=host", "--restart=no", "--init", "--stop-timeout=25",
-                 "--cap-drop=ALL", "--security-opt=no-new-privileges",
-                 "--ulimit=core=0", "--log-driver=local", "--log-opt=max-size=10m", "--log-opt=max-file=3",
-                 "--group-add", str(PICO.stat().st_gid), "--device", f"{PICO}:{PICO}:rw",
-                 "--mount", f"type=bind,src={config},dst=/etc/gubot-dds.xml,readonly",
-                 "-e", "CYCLONEDDS_URI=file:///etc/gubot-dds.xml", "-e", "ROS_DOMAIN_ID=0",
-                 image, "base")
+    template = globals().get("COMPOSE_TEMPLATE")
+    if template is None:
+        template = (Path(__file__).resolve().parents[1] / "compose.gubot_one.yaml").read_bytes()
+    manifest = ROOT / f"compose-{token}.yaml"
+    manifest.write_bytes(template)
+    env = dict(os.environ, GUBOT_PI_IMAGE=tag, GUBOT_PICO=str(PICO),
+               GUBOT_PICO_GID=str(PICO.stat().st_gid), GUBOT_DDS_FILE=str(config))
+    project = f"gubot-pi4-{token}"
+    subprocess.run([*DOCKER, "compose", "-p", project, "-f", str(manifest),
+                    "create", "--no-build", "--pull", "never", "base"],
+                   env=env, stdin=subprocess.DEVNULL, check=True, timeout=90)
+    cid = docker("ps", "-aq", "--no-trunc", "--filter",
+                 f"label=com.docker.compose.project={project}", "--filter", f"label={LABEL}=base")
     require(inspect(cid)["Image"] == image, "Container image ID mismatch")
     return cid
 
@@ -225,6 +230,8 @@ def main(action, *args):
             restore(state)
             return
         require(not state.get("pending"), "Interrupted deployment. Inspect status and recover")
+        if action in ("check", "deploy"):
+            docker("compose", "version")
         if action == "check":
             print("Pi 4 base prerequisites OK")
             return
@@ -232,7 +239,7 @@ def main(action, *args):
             archive, digest, image, config, tag = args
             image = load_image(Path(archive), digest, image, config, tag)
             preflight()
-            switch(state, prepare(image))
+            switch(state, prepare(image, tag))
         elif action == "rollback":
             switch(state, state.get("previous"))
         elif action == "start":

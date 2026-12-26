@@ -23,7 +23,7 @@ def output(*args):
 
 def build(builder):
     rev = output("git", "rev-parse", "HEAD")
-    if output("git", "status", "--porcelain", "--", "docker/pi4", "src"):
+    if output("git", "status", "--porcelain", "--", "docker/pi4", "docker/compose.gubot_one.yaml", "src"):
         rev += "-dirty"
     tag = f"gubot-pi4:{rev[:12]}-{uuid.uuid4().hex[:10]}"
     cmd = ["docker", "buildx", "build"]
@@ -47,8 +47,11 @@ def remote(host, action, *args):
     tokens = (action, *args)
     if not all(re.fullmatch(r"[a-zA-Z0-9._:-]+", arg) for arg in tokens):
         raise ValueError("Invalid remote argument")
+    # Send the Compose file as a literal with the standalone transaction script.
+    template = (HERE.parent / "compose.gubot_one.yaml").read_bytes()
+    payload = b"COMPOSE_TEMPLATE = " + repr(template).encode("ascii") + b"\n"
     subprocess.run(["ssh", *SSH_OPTIONS, host, "python3", "-", *tokens],
-                   input=(HERE / "activate.py").read_bytes(), check=True)
+                   input=payload + (HERE / "activate.py").read_bytes(), check=True)
 
 
 def config_digest(tar, tag):

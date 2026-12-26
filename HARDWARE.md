@@ -7,8 +7,6 @@
 | Firmware des optionalen Blasters | [Pro Micro prüfen und flashen](#pro-micro). Zuerst die Boardvariante klären. |
 | Nur Dashboard oder Gazebo auf dem PC | [Windows-Start](README.md). Kein Upload auf den Roboter nötig. |
 
-**Für Gubot kein `just flash` ausführen.** Das alte [Docker-Rezept](docker/justfile) stoppt alle laufenden Container und ist für einen anderen Mikrocontroller vorgesehen.
-
 Der Raspberry Pi ist der Linux-Rechner für ROS 2 Humble. Der **Pico** ist ein separater Mikrocontroller für den Mecanum-Antrieb. Das optionale **Pro-Micro-Modul** hat eine eigene Firmware. Ein ROS-Build oder ein [Docker-Update](docker/README.md) flasht keines der Boards. Bei Protokolländerungen Host und betroffene Firmware gemeinsam versionieren.
 
 ## Vor dem Flashen

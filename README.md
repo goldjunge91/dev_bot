@@ -1,6 +1,6 @@
 # Gubot
 
-**[Hardware und Firmware – Schritt für Schritt flashen](HARDWARE.md)** · [Pi 4 – GitHub ARM64-Build, Deployment und Rollback](docker/README.md)
+**[Hardware und Firmware – Schritt für Schritt flashen](HARDWARE.md)** · [Docker – Gazebo-Simulation, Pi 4, Deployment und Rollback](docker/README.md)
 
 ## Gubot unter Windows mit WSL 2
 

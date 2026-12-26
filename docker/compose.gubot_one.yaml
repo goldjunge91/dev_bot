@@ -1,24 +1,37 @@
-# Legacy ROSbot configuration. See README.md before any hardware deployment.
-# This file still refers to an unavailable launch package and omits the Pico.
-
-x-common-config:
-  &common-config
-  restart: unless-stopped
-  network_mode: host
-  ipc: host
-  env_file:
-    - .env
-
+# A separate Compose project per release. The deployment creates the candidate
+# without starting it, verifies its image ID and then performs the switch.
 services:
-  gubot:
-    # image: husarion/rosbot:humble
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile.hardware
-    <<: *common-config
+  base:
+    image: "${GUBOT_PI_IMAGE:?Use docker/gubot.py pi deploy}"
+    platform: linux/arm64
+    pull_policy: never
+    command: ["base"]
+    network_mode: host
+    init: true
+    restart: "no"
+    stop_signal: SIGINT
+    stop_grace_period: 25s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    labels:
+      io.gubot.pi4: base
+    ulimits:
+      core: 0
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
+    group_add: ["${GUBOT_PICO_GID:?Missing Pico device group}"]
     devices:
-      - /dev/input:/dev/input:ro # Joystick
+      - "${GUBOT_PICO:?Missing Pico path}:${GUBOT_PICO}:rw"
+    environment:
+      CYCLONEDDS_URI: file:///etc/gubot-dds.xml
+      ROS_DOMAIN_ID: "0"
     volumes:
-      - ./dds-config-udp.xml:/udp_profiles.xml:ro
-    command: >
-      ros2 launch gubot_one_bringup launch_robot.launch.py
+      - type: bind
+        source: "${GUBOT_DDS_FILE:?Missing Cyclone DDS snapshot}"
+        target: /etc/gubot-dds.xml
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,4 +1,44 @@
-# Gubot auf dem Raspberry Pi 4
+# Gubot mit Docker
+
+Im Projektverzeichnis wählt `python docker/gubot.py` mit `sim` die Simulation
+und mit `pi` den Raspberry Pi 4. Unter Linux gegebenenfalls `python3` verwenden.
+Python 3.9+, Docker mit Linux-Containern, Buildx und das Compose-Plugin
+werden für lokale Builds und Integrationstests benötigt.
+
+## Simulation auf dem PC
+
+Das [AMD64-Image](Dockerfile.simulation) enthält Humble, Gazebo Fortress,
+Mecanum-Antrieb, Blastermodell, Dashboard, RViz, SLAM und Nav2.
+Die [Simulation](compose.simulation.yaml) verwendet ein internes Docker-Netz,
+ROS-Domäne 181 und nur lokale ROS-Kommunikation. Es werden keine Geräte
+durchgereicht. Die Kamera liefert simulierte Bilder.
+
+```powershell
+python docker/gubot.py sim build
+python docker/gubot.py sim test
+python docker/gubot.py sim start
+python docker/gubot.py sim status
+python docker/gubot.py sim logs
+python docker/gubot.py sim stop
+```
+
+`start` wartet auf die Simulationsuhr, alle vier Radgelenke und EKF-Odometrie.
+Standardmäßig läuft Gazebo ohne Fenster und Kamera. Bei Änderungen am Code
+erneut bauen. Für Docker Desktop ist `sim build --builder desktop-linux` möglich.
+
+Mit lokalem X11-Socket unter Linux startet `python3 docker/gubot.py sim start --gui`
+Gazebo, RViz, Dashboard, Kamera und Navigation im SLAM-Modus. Dafür müssen
+`DISPLAY` und bei Cookie-Anmeldung `XAUTHORITY` auf dem Docker-Host gesetzt
+sein. Nur einer vertrauenswürdigen Anwendung X11-Zugriff geben. Unter Windows
+ist [Gubot-Simulation.cmd](../Gubot-Simulation.cmd) der native WSL-Start für die GUI.
+
+Der [AMD64-Runner](../.github/workflows/simulation.yml) führt `sim test` in
+kurzlebigen Containern aus. Er prüft erst Abhängigkeiten und Launch-Argumente,
+dann Seitwärtsfahrt, Stoppsperre und Reset in Gazebo. Ein virtueller Bildschirm
+ermöglicht den Test der GUI-Knoten mit Kamerabild, Scan, Karte und aktivem
+Nav2-Controller. Das Simulationsimage bleibt lokal auf dem jeweiligen Rechner.
+
+## Raspberry Pi 4
 
 Das Profil [pi4](pi4/) baut ein versioniertes **Linux-ARM64-Image für ROS 2 Humble**.
 Der [GitHub-Workflow](../.github/workflows/pi4.yml) baut und testet auf
@@ -8,11 +48,10 @@ Ohne Run-ID baut das Skript lokal.
 Bei fehlgeschlagenem Start wird der bisher laufende Stand wiederhergestellt.
 Eine Registry ist dafür nicht erforderlich.
 
-> Für diese Hardware **kein `just flash`** verwenden. Das ältere [justfile](justfile)
-> stoppt alle laufenden Container und adressiert einen ROSbot mit STM32.
-> [Dockerfile.hardware](Dockerfile.hardware) und [compose.gubot_one.yaml](compose.gubot_one.yaml)
-> beziehen sich auf alte Paketnamen. Die folgenden Befehle verwenden ausschließlich
-> das neue [Pi-4-Dockerfile](pi4/Dockerfile).
+Das [Pi-4-Dockerfile](pi4/Dockerfile) baut das Image. Die
+[Compose-Datei](compose.gubot_one.yaml) legt das Laufzeitprofil fest.
+Den Wechsel über `pi deploy` ausführen. Ein direktes `compose up` würde
+Vorprüfung, exklusive Gerätenutzung und Rollback umgehen.
 
 ## Was auf dem Pi läuft
 
@@ -35,7 +74,8 @@ Ein vorhandener nativer Start mit `--face` bietet daher einen anderen Funktionsu
    SSH und lokalem Docker Engine verwenden. Die Befehle laufen als derselbe
    SSH-Benutzer mit Zugriff auf `/var/run/docker.sock`. Docker-Zugriff ist
    administrativer Zugriff. Rootless Docker und 32-Bit-Userland sind hier
-   nicht vorgesehen. Compose ist für dieses Profil entbehrlich.
+   nicht vorgesehen. Für `check` und `deploy` muss `docker compose version`
+   auf dem Pi funktionieren.
 2. [Pico und Verkabelung prüfen](../HARDWARE.md#raspberry-pi). Der feste
    by-id-Pfad muss mit `preflight.py` übereinstimmen. Der Container erhält
    nur dieses Gerät mit seiner numerischen Gruppe. Bei einem Boardwechsel
@@ -67,7 +107,7 @@ Git und Docker Desktop mit ARM64-fähigem Linux-Builder erforderlich.
 Set-Location 'C:\GIT\ros\gubot'
 $pi = Read-Host 'SSH-Alias oder Benutzer@Hostname des Pi 4'
 ssh $pi hostname
-python docker/pi4/ship.py check $pi
+python docker/gubot.py pi check $pi
 ```
 
 Beim ersten SSH-Kontakt den Hostschlüssel über einen vertrauenswürdigen
@@ -107,7 +147,7 @@ Diese Bedingung muss vor Ort geprüft werden. Der Start öffnet die serielle Ver
 
 ```powershell
 $runId = Read-Host 'Run-ID des geprüften Gubot Pi 4 ARM64 Builds'
-python docker/pi4/ship.py deploy $pi --run-id $runId --secured
+python docker/gubot.py pi deploy $pi --run-id $runId --secured
 ```
 
 Das Skript akzeptiert ausschließlich erfolgreiche Push- und manuell
@@ -126,13 +166,13 @@ bei geeignetem Standard-Builder entfallen.
 Nur lokal bauen und testen, auch ohne Pi
 
 ```powershell
-python docker/pi4/ship.py build --builder desktop-linux
+python docker/gubot.py pi build --builder desktop-linux
 ```
 
 Mit lokalem Build und Auslieferung in einem Schritt
 
 ```powershell
-python docker/pi4/ship.py deploy $pi --builder desktop-linux --secured
+python docker/gubot.py pi deploy $pi --builder desktop-linux --secured
 ```
 
 Der Build nutzt den aktuellen Arbeitsbaum einschließlich lokaler Änderungen
@@ -154,7 +194,8 @@ verwendet unveränderte Build-Layer erneut.
    Verweis auf die erwartete Image-Konfiguration.
    Auf dem Pi läuft derselbe Test ohne Geräte. Fehler bis hier lassen
    den laufenden Container unverändert.
-3. Der Pi speichert eine eigene DDS-Kopie pro Release. Erst jetzt stoppt
+3. Der Pi speichert pro Release die DDS- und Compose-Datei. Compose erstellt
+   den Container ohne Download und ohne Start. Nach Prüfung der Image-ID stoppt
    der Wechsel den bisherigen verwalteten Container. Es läuft immer nur
    ein verwalteter Treiber. Der neue Prozess hat keine zusätzlichen
    Linux-Capabilities und keine automatische Neustartregel.
@@ -184,13 +225,13 @@ vorherigen akzeptierten Stand einschließlich DDS-Datei. Der vorherige
 Container muss noch vorhanden sein.
 
 ```powershell
-python docker/pi4/ship.py status $pi
-python docker/pi4/ship.py rollback $pi --secured
+python docker/gubot.py pi status $pi
+python docker/gubot.py pi rollback $pi --secured
 ```
 
 ```powershell
-python docker/pi4/ship.py stop $pi
-python docker/pi4/ship.py start $pi --secured
+python docker/gubot.py pi stop $pi
+python docker/gubot.py pi start $pi --secured
 ```
 
 Nach einem Pi-Neustart ist ein bewusster `start` erforderlich. Es gibt
@@ -199,7 +240,7 @@ Der automatische Rückweg gilt für den Wechsel und seine Startprüfung.
 
 Bei SSH-Abbruch zuerst `status` ausführen. Eine aktive Transaktion hält
 die Sperre. Bleibt nach einem Abbruch `pending` stehen, das Gerät sichern,
-die Ursache klären und `python docker/pi4/ship.py recover $pi --secured`
+die Ursache klären und `python docker/gubot.py pi recover $pi --secured`
 aufrufen. Wenn auch die Wiederherstellung scheitert, hält das Skript
 den fehlgeschlagenen Stand an und bewahrt das Journal zur Diagnose.
 Bei fehlendem Pico oder defektem Docker zuerst die Voraussetzung
@@ -224,11 +265,13 @@ Der Releasezustand liegt unter `~/.local/state/gubot-pi4/`. Abgeschaltete
 Im Projektverzeichnis mit Python 3
 
 ```bash
-python3 -m unittest discover -s docker/pi4
+python3 docker/gubot.py pi test
 ```
 
 Der Runner ruft zusätzlich `python3 -B docker/pi4/test_docker.py IMAGE_TAG`
-mit dem soeben gebauten Image auf. Die drei Testcontainer erhalten weder
+mit dem soeben gebauten Image auf. Unter Linux prüft er zunächst einen
+ungestarteten Compose-Container mit `/dev/null` als Ersatzgerät.
+Die drei laufenden Testcontainer erhalten weder
 Geräte noch Netzwerkzugriff. Der Test ersetzt die ROS-Prüfung in diesen
 Containern durch ein Testskript und kontrolliert die Versionswechsel.
 Er entfernt danach nur seine eigenen Testcontainer.
