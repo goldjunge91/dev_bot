@@ -42,7 +42,8 @@ def check(process):
         subscribe(Image, "/camera/image_raw", lambda m: len(m.data) > 0)
         subscribe(LaserScan, "/scan", lambda m: len(m.ranges) > 0)
         subscribe(OccupancyGrid, "/map", lambda m: len(m.data) > 0)
-        expected = {"robot_dashboard_node", "rviz2", "manual_drive"}
+        # Under Humble the rviz2 executable registers its ROS node as /rviz.
+        expected = {"robot_dashboard_node", "rviz", "manual_drive"}
         pending.add("active Nav2 controller")
         client = node.create_client(GetState, "/controller_server/get_state")
         future = None

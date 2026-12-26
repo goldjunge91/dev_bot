@@ -27,6 +27,7 @@ from launch.actions import (
     LogInfo,
     IncludeLaunchDescription,
     RegisterEventHandler,
+    SetLaunchConfiguration,
     TimerAction,
 )
 from launch.conditions import IfCondition, UnlessCondition
@@ -135,6 +136,11 @@ def generate_launch_description():
             "controller_manager",
             "--controller-manager-timeout",
             "60",
+            # Gazebo may pause physics during initial software rendering.
+            "--switch-timeout",
+            LaunchConfiguration("drive_switch_timeout", default="5"),
+            "--service-call-timeout",
+            LaunchConfiguration("drive_service_timeout", default="10"),
         ],
     )
 
@@ -272,6 +278,10 @@ def generate_launch_description():
             load_urdf,
             twist_mux,
             controller_manager,
+            SetLaunchConfiguration(
+                "drive_switch_timeout", "45", condition=IfCondition(use_sim_time)),
+            SetLaunchConfiguration(
+                "drive_service_timeout", "50", condition=IfCondition(use_sim_time)),
             delayed_controllers_spawner,
             controllers_monitor,
             delayed_nerf_spawner,
