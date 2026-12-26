@@ -23,6 +23,7 @@ RUN source /opt/ros/humble/setup.bash && \
     --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 
 FROM deps AS runtime
+RUN python3 -m pip install --no-cache-dir --no-deps python-xlib==0.33
 RUN useradd --uid 10001 --create-home gubot
 COPY --from=build /ws/install /ws/install
 COPY --chmod=755 docker/sim/entrypoint.sh /entrypoint

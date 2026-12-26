@@ -1,8 +1,11 @@
 """Passive simulation readiness checks and an isolated Xvfb integration test."""
+from contextlib import closing
 import math
+import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 import rclpy
@@ -74,26 +77,88 @@ def check(process):
     raise RuntimeError(f"Missing: {pending | (expected - set(node.get_node_names()))}")
 
 
-if __name__ == "__main__":
-    launch = subprocess.Popen(["/entrypoint", "gui"]) if "--gui" in sys.argv else None
+def close_rviz():
+    """Request a normal Qt close on the test's private Xvfb display."""
+    from Xlib import X, XK, display, protocol
+    from Xlib.ext import xtest
+
+    with closing(display.Display()) as screen:
+        for window in screen.screen().root.query_tree().children:
+            if window.get_attributes().map_state != X.IsViewable:
+                continue
+            if not any("rviz" in name.lower() for name in window.get_wm_class() or ()):
+                continue
+            window.send_event(protocol.event.ClientMessage(
+                window=window, client_type=screen.intern_atom("WM_PROTOCOLS"),
+                data=(32, [screen.intern_atom("WM_DELETE_WINDOW"), X.CurrentTime, 0, 0, 0])))
+            screen.sync()
+            # Qt can mark the layout as changed when sizing it to Xvfb.
+            # Discard this disposable layout in RViz's own save dialog.
+            answered = False
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                children = screen.screen().root.query_tree().children
+                if window not in children:
+                    return
+                if not answered:
+                    for child in children:
+                        if child.get_wm_transient_for() != window:
+                            continue
+                        child.set_input_focus(X.RevertToParent, X.CurrentTime)
+                        for key in ("Tab", "Return"):
+                            code = screen.keysym_to_keycode(XK.string_to_keysym(key))
+                            xtest.fake_input(screen, X.KeyPress, code)
+                            xtest.fake_input(screen, X.KeyRelease, code)
+                        screen.sync()
+                        answered = True
+                        break
+                time.sleep(0.25)
+            raise RuntimeError("RViz window did not close")
+    raise RuntimeError("No visible RViz window")
+
+
+def stop_gui(launch):
+    if launch.poll() is not None:
+        return
     try:
-        rclpy.init(args=[])
-        check(launch)
+        # Stop the private server before signaling the Ruby wrapper.
+        subprocess.run(
+            ["ign", "service", "-s", "/server_control",
+             "--reqtype", "ignition.msgs.ServerControl",
+             "--reptype", "ignition.msgs.Boolean", "--timeout", "3000",
+             "--req", "stop: true"], timeout=6, check=True)
+        launch.wait(timeout=12)
+    except subprocess.TimeoutExpired:
+        print("Stopping the remaining GUI processes", flush=True)
+    finally:
+        if launch.poll() is None:
+            launch.send_signal(signal.SIGINT)
+            launch.wait(timeout=35)
+
+
+def gui_test():
+    with tempfile.TemporaryFile(mode="w+t") as log:
+        launch = subprocess.Popen(["/entrypoint", "gui"], stdout=log, stderr=subprocess.STDOUT)
+        try:
+            check(launch)
+            close_rviz()
+        finally:
+            stop_gui(launch)
+            log.seek(0)
+            output = log.read()
+            print(output, flush=True)
+        for process in ("rviz2", "manual_drive", "robot_dashboard"):
+            if not re.search(rf"\[{process}-\d+\]: process has finished cleanly", output):
+                raise RuntimeError(f"Unclean shutdown: {process}")
+
+
+if __name__ == "__main__":
+    rclpy.init(args=[])
+    try:
+        if "--gui" in sys.argv:
+            gui_test()
+        else:
+            check(None)
     finally:
         if rclpy.ok():
             rclpy.shutdown()
-        if launch is not None and launch.poll() is None:
-            # Let the private simulator stop its server before signaling the wrapper.
-            try:
-                subprocess.run(
-                    ["ign", "service", "-s", "/server_control",
-                     "--reqtype", "ignition.msgs.ServerControl",
-                     "--reptype", "ignition.msgs.Boolean", "--timeout", "3000",
-                     "--req", "stop: true"], timeout=6, check=True)
-                launch.wait(timeout=12)
-            except subprocess.TimeoutExpired:
-                print("Stopping the remaining GUI processes", flush=True)
-            finally:
-                if launch.poll() is None:
-                    launch.send_signal(signal.SIGINT)
-                    launch.wait(timeout=35)
