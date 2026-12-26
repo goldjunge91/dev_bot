@@ -38,12 +38,13 @@ Axis Mapping:
 - Axis 6/7: D-Pad Axes (Emergency Disarm)
 """
 
+import math
 import time
 
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Joy
-from std_msgs.msg import Float64MultiArray
+from std_msgs.msg import Empty, Float64MultiArray
 
 
 class NerfJoy(Node):
@@ -51,8 +52,12 @@ class NerfJoy(Node):
         super().__init__("nerf_joy")
 
         # Subscriber: Empfängt Joystick-Eingaben
-        # Queue Size 10 = Puffert max. 10 Nachrichten
-        self.subscription = self.create_subscription(Joy, "joy", self.joy_callback, 10)
+        # Keep just the latest joystick sample.
+        self.subscription = self.create_subscription(Joy, "joy", self.joy_callback, 1)
+        self.stop_drive = self.create_publisher(Empty, "mecanum_drive_controller/stop", 1)
+        self.create_subscription(Empty, "mecanum_drive_controller/stop", self.on_stop, 1)
+        self.last_joy = None
+        self.require_neutral = True
 
         # Publisher: Steuert verschiedene Launcher-Komponenten
         # Queue Size 10 = Gut für Echtzeit-Steuerung, alte Befehle werden verworfen
@@ -98,12 +103,32 @@ class NerfJoy(Node):
 
     def loop(self):
         """Timer-Callback: Verwaltet Pusher-Puls."""
+        if self.last_joy is not None and time.monotonic() - self.last_joy >= 0.25:
+            self.stop_all()
+            return
         # Handle Pusher Pulse
         if self.pusher_active:
             self.pusher_timer -= 1
             if self.pusher_timer <= 0:
                 self.pusher_active = False
                 self.publish_shooter(0.0)  # Stoppe Shooter/Pusher nach 0.5s
+
+    def stop_all(self):
+        self.on_stop()
+        self.stop_drive.publish(Empty())
+
+    def on_stop(self, _msg=None):
+        """Revoke even if another node or an earlier process owned the state."""
+        self.armed_state = False
+        self.require_neutral = True
+        self.last_joy = None
+        self.arm_button_start_time = 0.0
+        self.arming_hold_triggered = False
+        self.pusher_active = False
+        self.pusher_timer = 0
+        self.last_rt_pressed = True
+        self.publish_arming(0.0)
+        self.publish_shooter(0.0)
 
     def joy_callback(self, msg):
         """
@@ -115,15 +140,10 @@ class NerfJoy(Node):
         3. LB/RB einzeln → Tilt Control (nur wenn nicht arming)
         4. RT → Fire (nur wenn armed)
         """
-        # Initialisierung beim ersten Durchlauf
-        if not self.last_buttons:
-            self.last_buttons = msg.buttons
-            self.last_axes = msg.axes
-            return
-
         def pressed(idx):
             """Erkennt Button-Press (Flanke 0→1)."""
-            return idx < len(msg.buttons) and msg.buttons[idx] == 1 and self.last_buttons[idx] == 0
+            return (idx < min(len(msg.buttons), len(self.last_buttons))
+                    and msg.buttons[idx] == 1 and self.last_buttons[idx] == 0)
 
         # --- 1. Arming / Disarming ---
         # Anforderung: D-Pad disarmt sofort (Notfall-Stopp)
@@ -140,11 +160,25 @@ class NerfJoy(Node):
                 dpad_activity = True
 
         if dpad_activity:
-            if self.armed_state:
-                self.armed_state = False
-                self.publish_arming(0.0)
-                self.get_logger().warn("DISARMED via D-Pad")
-                self.arm_button_start_time = 0.0  # Reset hold timer if disarming
+            self.stop_all()
+            return
+
+        now = time.monotonic()
+        if self.last_joy is not None and now - self.last_joy >= 0.25:
+            self.stop_all()
+        if (len(msg.buttons) < 6 or len(msg.axes) < 6
+                or not all(math.isfinite(a) and abs(a) <= 1.001 for a in msg.axes)):
+            self.stop_all()
+            return
+        self.last_joy = now
+        if self.require_neutral:
+            if any(msg.buttons) or msg.axes[5] < -0.5:
+                return
+            self.require_neutral = False
+            self.last_buttons = msg.buttons
+            self.last_axes = msg.axes
+            self.last_rt_pressed = False
+            return
 
         # Anforderung: LB + RB für 3s gehalten → ARM/DISARM Toggle
         # User Map: 4=LB, 5=RB
@@ -155,8 +189,8 @@ class NerfJoy(Node):
             if lb_held and rb_held:
                 # Beide Buttons gedrückt: Starte/Update Timer
                 if self.arm_button_start_time == 0.0:
-                    self.arm_button_start_time = time.time()
-                elif time.time() - self.arm_button_start_time > 3.0:
+                    self.arm_button_start_time = now
+                elif now - self.arm_button_start_time > 3.0:
                     # 3 Sekunden erreicht: Toggle Arming
                     if not self.arming_hold_triggered:
                         self.armed_state = not self.armed_state
@@ -246,6 +280,8 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
+        if rclpy.ok():
+            node.on_stop()
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

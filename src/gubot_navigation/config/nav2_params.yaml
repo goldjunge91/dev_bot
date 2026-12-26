@@ -243,8 +243,9 @@ global_costmap:
 
 map_server:
   ros__parameters:
-    # yaml_filename wird per Launch-Argument "map" überschrieben
-    yaml_filename: ''
+    # Keep yaml_filename exclusively in localization.launch.py. On Humble
+    # a node-specific empty string shadows the launch parameter under /**.
+    topic_name: map
 
 planner_server:
   ros__parameters:

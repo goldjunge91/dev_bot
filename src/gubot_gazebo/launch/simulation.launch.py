@@ -30,10 +30,16 @@ Referenz: rosbot_ws/src/rosbot_ros/rosbot_gazebo/launch/simulation.launch.py
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
+    ExecuteProcess,
+    GroupAction,
+    LogInfo,
+    RegisterEventHandler,
+    SetLaunchConfiguration,
     IncludeLaunchDescription,
     SetEnvironmentVariable,
 )
 from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import (
     LaunchConfiguration,
@@ -42,6 +48,7 @@ from launch.substitutions import (
 )
 from launch_ros.actions import Node, SetParameter, SetRemap
 from launch_ros.substitutions import FindPackageShare
+from nav2_common.launch import RewrittenYaml
 
 
 def generate_launch_description():
@@ -96,6 +103,57 @@ def generate_launch_description():
     dashboard_arg = DeclareLaunchArgument(
         "dashboard", default_value="false", description="Gubot manual simulation dashboard"
     )
+
+    navigation = LaunchConfiguration("navigation")
+    nav_dir = [FindPackageShare("gubot_navigation"), "launch"]
+    # Gazebo and the camera share the WSL CPU with DWB. Keep its 20 Hz
+    # cycle and limits, sample 819 rather than 3000 trajectories per tick.
+    # The BT acknowledgement window is separate from the drive watchdog.
+    sim_params = RewrittenYaml(
+        source_file=PathJoinSubstitution(
+            [FindPackageShare("gubot_navigation"), "config", "nav2_params.yaml"]
+        ),
+        param_rewrites={
+            "default_server_timeout": "200",
+            "vx_samples": "9", "vy_samples": "7", "vtheta_samples": "13",
+            "debug_trajectory_details": "false",
+        },
+        convert_types=True,
+    )
+    # Avoid competing for DDS discovery while Gazebo fetches robot_description.
+    # Require actual EKF output, including on slow or paused simulations.
+    odometry_ready = ExecuteProcess(
+        cmd=["timeout", "90", "ros2", "topic", "echo", "--once", "--no-daemon",
+             "--qos-reliability", "best_effort", "/odometry/filtered", "nav_msgs/msg/Odometry"],
+        output="log",
+        condition=IfCondition(PythonExpression(["'", navigation, "' != 'off'"])),
+    )
+    nav_group = GroupAction(
+        actions=[
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(PathJoinSubstitution(nav_dir + ["nav2.launch.py"])),
+                launch_arguments={
+                    "use_sim_time": "true",
+                    "params_file": sim_params,
+                    "map": LaunchConfiguration("map"),
+                    "slam": PythonExpression(["'", navigation, "' == 'slam'"]),
+                }.items(),
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    PathJoinSubstitution(nav_dir + ["map_saver.launch.py"])
+                ),
+                launch_arguments={"use_sim_time": "true"}.items(),
+            ),
+        ],
+    )
+
+    def start_navigation(event, context):
+        if context.is_shutdown:
+            return []
+        if event.returncode:
+            return [LogInfo(msg="No filtered odometry. Navigation was not started.")]
+        return [nav_group]
 
     # Spawn-Pose durchreichen (z. B. Sonoma Raceway: Terrain liegt nicht
     # bei z=0 — mit z:=1.0 spawnen und fallen lassen).
@@ -216,6 +274,15 @@ def generate_launch_description():
             declare_rviz_arg,
             declare_headless_arg,
             dashboard_arg,
+            DeclareLaunchArgument("navigation", default_value="off",
+                                  choices=["off", "slam", "map"],
+                                  description="Start Nav2 with SLAM, AMCL (map), or neither."),
+            DeclareLaunchArgument(
+                "map", description="AMCL map YAML for navigation:=map.",
+                default_value=PathJoinSubstitution(
+                    [FindPackageShare("gubot_navigation"), "maps", "obstacles.yaml"]
+                ),
+            ),
             *pose_args,
             # NEU: Globale SetEnvironmentVariable, SetRemap, SetParameter (Referenz-Pattern)
             SetEnvironmentVariable(name="RCUTILS_COLORIZED_OUTPUT", value="1"),
@@ -225,12 +292,20 @@ def generate_launch_description():
             SetRemap("/tf", "tf"),
             SetRemap("/tf_static", "tf_static"),
             # Only the dashboard simulation listens to this separate mux input.
-            SetRemap("/cmd_vel_joy", "/gubot_sim/manual",
-                     condition=IfCondition(LaunchConfiguration("dashboard"))),
+            SetLaunchConfiguration(
+                "mux_config",
+                PathJoinSubstitution([FindPackageShare("gubot_controller"), "config",
+                                      "dashboard_mux.yaml"]),
+                condition=IfCondition(LaunchConfiguration("dashboard")),
+            ),
             SetParameter(name="use_sim_time", value=True),
             gz_sim,
             gz_bridge,
             spawn_robot,
+            RegisterEventHandler(OnProcessExit(
+                target_action=odometry_ready, on_exit=start_navigation,
+            )),
+            odometry_ready,
             rviz_node,
             dashboard,
         ]

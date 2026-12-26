@@ -67,6 +67,7 @@
 
       # Publication
       cmd_vel_timeout: 0.5
+      start_locked_on_hardware: true
       publish_limited_velocity: false
       use_stamped_vel: false
 

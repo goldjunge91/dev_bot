@@ -45,3 +45,28 @@ def test_launch_file_show_args(launch_file):
         timeout=60,
     )
     assert result.returncode == 0, f"{launch_file} laedt nicht:\n{result.stderr}"
+
+
+def test_combined_slam_parameters():
+    """Evaluate the same scoped launch actions without starting any process."""
+    from launch import LaunchContext
+    from launch.actions import IncludeLaunchDescription
+    from launch.launch_description_sources import PythonLaunchDescriptionSource
+    from launch_ros.actions import Node
+
+    ctx = LaunchContext()
+    ctx.launch_configurations.update(slam="true", use_sim_time="true", params_file="custom.yaml")
+    files = {}
+
+    def visit(actions):
+        for action in actions:
+            if isinstance(action, Node):
+                files[action.node_package] = Path(ctx.launch_configurations["params_file"]).name
+            else:
+                visit(action.visit(ctx) or [])
+
+    visit([IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(str(LAUNCH_DIR / "nav2.launch.py")))])
+    assert files["slam_toolbox"] == "slam_toolbox_params.yaml"
+    assert files["nav2_controller"] == "custom.yaml"
+    assert "nav2_amcl" not in files

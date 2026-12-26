@@ -3,7 +3,7 @@
 ros2_control-Bringup für `gubot_one`: startet `robot_state_publisher`
 (über `gubot_description`), `twist_mux`, den `controller_manager` (nur bei
 echter Hardware — in der Simulation übernimmt `gz_ros2_control` das) und
-alle Controller-Spawner (Mecanum-Antrieb, IMU, Joint States, Nerf-Kette).
+die Spawner für Mecanum-Antrieb, IMU, Joint States und optional den Blaster.
 
 Wird eingebunden von `gubot_gazebo/launch/spawn_robot.launch.py` (Sim) bzw.
 `gubot_bringup/launch/launch_all_real.launch.py` (echte Hardware) — siehe
@@ -26,8 +26,8 @@ source /opt/ros/humble/setup.bash
 colcon build --symlink-install --packages-up-to gubot_controller
 source install/setup.bash
 
-# Nur die Controller-Kette (setzt echte Hardware voraus, siehe use_sim_time)
-ros2 launch gubot_controller controller.launch.py
+# Startargumente prüfen, ohne Geräte zu öffnen
+ros2 launch gubot_controller controller.launch.py --show-args
 ```
 
 > Für eine reine Simulation nicht dieses Launch-File direkt starten,
@@ -39,20 +39,15 @@ ros2 launch gubot_controller controller.launch.py
 | Argument | Standard | Bedeutung |
 |---|---|---|
 | `use_sim_time` | `false` | `true`: kein eigener `ros2_control_node` (der läuft in Gazebo via `gz_ros2_control`), ROS-Zeit von `/clock`. `false`: startet `ros2_control_node` selbst (echte Hardware). |
-| `use_ros2_control` | `true` | An `load_urdf.launch.py` durchgereicht — deaktiviert den `<ros2_control>`-Block im URDF. |
-| `use_nerf_hardware` | `true` | Startet zusätzlich `tilt_controller`, `shooter_controller`, `arming_controller` + `nerf_control_node` (verzögert nach dem Basis-Spawner, um DDS-Discovery-Lastspitzen zu vermeiden). |
+| `use_ros2_control` | `true` | Bindet den `<ros2_control>`-Block ins URDF ein. |
+| `use_nerf_hardware` | `false` | Aktiviert die optionale Controller-Kette. Auf Hardware verwendet sie den eigenen Manager `/nerf_hw/controller_manager`. |
+| `show_nerf_model` | `false` | Zeigt das Modell auch ohne serielle Verbindung. Der vollständige Basisstart setzt diesen Wert auf `true`. |
+| `nerf_port` | Leonardo by-id-Pfad | USB-Gerät des optionalen Managers. |
 | `use_camera` | `true` | An `load_urdf.launch.py` durchgereicht. |
 | `auto_arm` | `false` | Startparameter des `nerf_control_node` — Nerf-System beim Start automatisch scharfschalten. **Vorsicht auf echter Hardware.** |
 
-Beispiele:
-
-```bash
-# Nur Basis-Antrieb, kein Nerf-Launcher
-ros2 launch gubot_controller controller.launch.py use_nerf_hardware:=false
-
-# Echte Hardware, Nerf-System sofort scharf (nur wenn du weißt was du tust!)
-ros2 launch gubot_controller controller.launch.py auto_arm:=true
-```
+Für den realen Roboter den [Basisstart mit Geräteprüfung](../../HARDWARE.md#raspberry-pi)
+verwenden. Vor dem Start bleibt die automatische Freigabe deaktiviert.
 
 ## Twist Mux (`twist_mux.yaml`)
 
@@ -66,8 +61,8 @@ Priorisiert `cmd_vel`-Quellen (höher gewinnt), Output geht per Remap auf
 | `cmd_vel_nav` (Navigation) | 10 | 0.5 s |
 
 ```bash
-# Manuell auf eine Quelle publizieren (z. B. Navigation simulieren):
-ros2 topic pub -1 /cmd_vel_nav geometry_msgs/msg/Twist "{linear: {x: 0.1}}"
+# Ohne Fahrbefehl prüfen
+ros2 topic info /cmd_vel
 ```
 
 ## Geladene Controller (`controllers.yaml`)
@@ -78,7 +73,7 @@ ros2 topic pub -1 /cmd_vel_nav geometry_msgs/msg/Twist "{linear: {x: 0.1}}"
 | `imu_broadcaster` | `imu_sensor_broadcaster/IMUSensorBroadcaster` | Publiziert `imu/data`. |
 | `joint_state_broadcaster` | `joint_state_broadcaster/JointStateBroadcaster` | Publiziert `/joint_states`. |
 | `tilt_controller` | `position_controllers/JointGroupPositionController` | Nerf-Launcher Neigung. |
-| `shooter_controller` | `velocity_controllers/JointGroupVelocityController` | Nerf-Flywheels. |
+| `shooter_controller` | `velocity_controllers/JointGroupVelocityController` | Dart-Schieber (`dart_pusher_joint`). |
 | `arming_controller` | `forward_command_controller/ForwardCommandController` | Nerf-Sicherung (scharf/entschärft). |
 
 `controller_manager.update_rate: 100` Hz (`ros__parameters` unter `/**:`,

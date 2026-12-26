@@ -106,6 +106,8 @@ class PatrolNode(Node):
 
         elapsed = (self.get_clock().now() - self._phase_start).nanoseconds / 1e9
         fault = self.sensors.fault(time.monotonic())
+        if fault == "Simulationszeit zurückgesetzt" or elapsed < 0:
+            self.route = SquareRoute(self.route.params)
         before = self.route.phase
         if not fault and (elapsed < 0 or elapsed > 3 * max(
                 self.leg_duration_secs, self.turn_duration_secs) + 2):

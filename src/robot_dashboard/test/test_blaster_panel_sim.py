@@ -106,8 +106,12 @@ def test_panel_in_gazebo():
         until(lambda: panel.state == "Motion locked" and not worker.blaster.running)
         key(Qt.Key_2)
         assert not panel.shot.isEnabled()
+        # Wait for the worker to observe both sides of the stop transition.
+        # A queued panel state alone can predate the change of drive source.
+        until(lambda: worker.request == "stop" and not worker.motion.ready)
         click(window.re_enable_btn)
-        until(panel.enable.isEnabled)
+        until(lambda: worker.request == "keyboard" and worker.motion.ready
+              and panel.enable.isEnabled())
         click(panel.enable)
         until(panel.shot.isEnabled)
         panel.slider.setValue(120)

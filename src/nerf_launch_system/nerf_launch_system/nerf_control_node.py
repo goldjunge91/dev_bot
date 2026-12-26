@@ -5,7 +5,7 @@ Nerf Control Node - High-Level Launcher Control
 Bietet High-Level ROS2 Interface für Nerf Launcher
 
 Services:
-- nerf/fire (Trigger) - Führt komplette Schuss-Sequenz aus
+- nerf/fire (Trigger) - Meldet ausschließlich die lokale Befehlsübergabe
 
 Topics (Subscribed):
 - nerf/tilt (std_msgs/Float64) - Normalisierte Tilt-Position [0.0-1.0]
@@ -26,7 +26,15 @@ Schuss-Sequenz:
     Die FSM steuert autonom: SPINNING_UP → PUSHING → BRAKING → COOLDOWN → ARMED
 """
 
+import math
+import signal
+import time
+
 import rclpy
+from rclpy.qos import qos_profile_sensor_data
+from rclpy.signals import SignalHandlerOptions
+from sensor_msgs.msg import JointState
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import Float64, Float64MultiArray
 from std_srvs.srv import Trigger
@@ -81,7 +89,9 @@ class NerfControlNode(Node):
         # Queue Size 10 = Puffert eingehende Nachrichten
         self.create_subscription(Float64, "nerf/tilt", self.tilt_callback, 10)
 
-        # Services: Bietet Fire-Service an
+        self.last_enabled = -math.inf
+        self.create_subscription(JointState, "joint_states", self.feedback, qos_profile_sensor_data)
+
         self.create_service(Trigger, "nerf/fire", self.fire_callback)
 
         self.get_logger().info("Nerf Control Node Started")
@@ -95,19 +105,27 @@ class NerfControlNode(Node):
         self._reset_timer = self.create_timer(0.5, self._reset_pusher)
         self._reset_timer.cancel()
 
+    def feedback(self, msg):
+        # The drive manager also publishes JointState, without the optional module.
+        joint = "system_arming_joint"
+        if joint not in msg.name:
+            return
+        i = msg.name.index(joint)
+        valid = (msg.name.count(joint) == 1 and i < len(msg.position)
+                 and math.isfinite(msg.position[i]) and 0.5 < msg.position[i] <= 1.0)
+        self.last_enabled = time.monotonic() if valid else -math.inf
+
     def init_callback(self):
         """
-        Fährt den Launcher auf die konfigurierte Grundstellung
+        Fordert die Grundstellung nur in Gazebo an
         (init_tilt_norm, Default: horizontal). Läuft nur einmal.
         """
         target_phys = self._norm_to_phys(self.init_tilt_norm)
-        self.get_logger().info(
-            f"Initializing Launcher Position to {self.init_tilt_norm} "
-            f"-> {target_phys:.2f} rad..."
-        )
-        cmd = Float64MultiArray()
-        cmd.data = [target_phys]
-        self.trigger_pub.publish(cmd)
+        if self.get_parameter("use_sim_time").value:
+            self.trigger_pub.publish(Float64MultiArray(data=[target_phys]))
+            self.get_logger().info("Simulated tilt requested, position unverified.")
+        else:
+            self.get_logger().info("Hardware tilt unknown. No startup movement requested.")
 
         if self.auto_arm:
             self.get_logger().warn("AUTO-ARMING the system (Hardware Enable)...")
@@ -115,13 +133,13 @@ class NerfControlNode(Node):
             cmd_arm.data = [1.0]
             self.arming_pub.publish(cmd_arm)
         else:
-            self.get_logger().info("System is DISARMED. Send ARM command or use Gamepad LB+RB.")
+            self.get_logger().info("No automatic enable requested.")
 
         # Timer zerstören damit er nur einmal läuft (cancel() allein hält
         # das Timer-Objekt am Leben, ohne dass es je wieder feuert)
         self.init_timer.cancel()
         self.destroy_timer(self.init_timer)
-        self.get_logger().info("Initialization Complete.")
+
 
     def _norm_to_phys(self, norm):
         """Mappt einen normalisierten Tilt-Wert [0.0-1.0] auf Joint-Space rad.
@@ -159,7 +177,18 @@ class NerfControlNode(Node):
 
         WICHTIG: Kein time.sleep()! Die Firmware übernimmt das Timing.
         """
-        self.get_logger().info(f"FIRE: Sending SHOT {self.shot_power} to Firmware FSM")
+        # Reject stale broadcaster data even if /clock stalls. The hardware
+        # interface separately enforces serial STATUS freshness.
+        response.success = False
+        if self.pusher_pub.get_subscription_count() != 1:
+            response.message = "Expected exactly one connected controller"
+            return response
+        if time.monotonic() - self.last_enabled >= 0.25:
+            response.message = "Inhibited or no fresh enable feedback"
+            return response
+        if not self._reset_timer.is_canceled():
+            response.message = "Previous command still pending"
+            return response
 
         # Sende Schuss-Befehl über Pusher-Controller
         # pusher_vel > 0 löst "SHOT <shot_power>" im Hardware-Interface aus
@@ -172,7 +201,7 @@ class NerfControlNode(Node):
         self._reset_timer.reset()
 
         response.success = True
-        response.message = "Shot delegated to Firmware FSM"
+        response.message = "Published to ROS only. Device execution unconfirmed."
         return response
 
     def _reset_pusher(self):
@@ -185,11 +214,26 @@ class NerfControlNode(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    # On Humble a signal may shut down the context while spin constructs
+    # its wait set. Leave shutdown to this thread after the callback returns.
+    stopping = False
+
+    def request_stop(*_):
+        nonlocal stopping
+        stopping = True
+
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
+    signal.signal(signal.SIGINT, request_stop)
+    signal.signal(signal.SIGTERM, request_stop)
     node = NerfControlNode()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
+    try:
+        while not stopping and rclpy.ok():
+            rclpy.spin_once(node, timeout_sec=0.1)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":

@@ -202,3 +202,8 @@ def test_laser_ranges_match_urdf_lidar(nav2, slam):
     assert slam["max_laser_range"] == pytest.approx(lidar_max)
     amcl = nav2["amcl"]["ros__parameters"]
     assert amcl["laser_max_range"] == pytest.approx(lidar_max)
+
+
+def test_map_path_has_one_owner(nav2):
+    """The launch argument must reach the map server without an empty override."""
+    assert "yaml_filename" not in nav2["map_server"]["ros__parameters"]

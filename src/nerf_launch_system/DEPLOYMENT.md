@@ -1,67 +1,21 @@
-# Deployment Instructions - Nerf Robot on Raspberry Pi
+# Blaster am Gubot in Betrieb nehmen
 
-## 1. Sync Code to Raspberry Pi
+1. [Hardware sichern und Boardprofil abgleichen](../../HARDWARE.md#vor-dem-flashen).
+   Das PlatformIO-Projekt liegt in [firmware/nerf_micro](firmware/nerf_micro/).
+   Der Einstiegspunkt ist [src/main.cpp](firmware/nerf_micro/src/main.cpp).
+2. Bei Firmwareänderungen [Pro Micro prüfen und flashen](../../HARDWARE.md#pro-micro).
+   Bei reinen ROS-Änderungen genügt der Build des Hostsystems.
+3. [Status ohne Aktoren abfragen](../../HARDWARE.md#serieller-test).
+   Den Monitor danach schließen. Auf dem Pi den realen USB-Pfad prüfen.
+4. [Basisstart ohne Blaster-Hardware testen](../../HARDWARE.md#raspberry-pi).
+   Das Modell ist standardmäßig sichtbar. Die optionale USB-Verbindung
+   und die automatische Freigabe sind standardmäßig aus.
+5. Falls die optionale Hardware bereits separat in Betrieb genommen wurde,
+   lässt sich ihr eigener Manager mit
+   `ros2 control list_controllers -c /nerf_hw/controller_manager` prüfen.
+   Bei deaktiviertem Modul ist dieser Manager nicht vorhanden.
+   Nie parallel zum vollständigen Roboter den Standalone-Launch starten.
 
-SSH into the Raspberry Pi and pull the latest changes:
-
-```bash
-ssh ros@<RASPBERRY_IP>
-cd ~/dev_bot
-git pull
-```
-
- ls /dev/ttyACM*/dev/ttyUSB*
-
-## 2. Build Firmware
-
-### Nerf Controller (Arduino Nano / Micro)
-
-1. Connect the Nerf Arduino to your PC (or compile on Pi if setup).
-2. Open `src/nerf_launch_system/firmware/nerf_micro/nerf_micro.ino`.
-3. Select Board and Port.
-4. Upload.
-
-### Base Controller (Raspberry Pi Pico)
-
-1. Connect the Pi Pico (holding BOOTSEL if needed).
-2. The firmware lives in `src/mecanum_pico/pico_firmware/` (PlatformIO project).
-3. Build & upload:
-
-    ```bash
-    cd src/mecanum_pico/pico_firmware
-    pio run -t upload
-    ```
-
-## 3. Build ROS Workspace
-
-On the Raspberry Pi:
-
-```bash
-cd ~/dev_bot
-colcon build --symlink-install
-source install/setup.bash
-```
-
-## 4. Launch Robot Stack
-
-**Terminal 1:**
-Launch the FULL robot (Base + Nerf + EKF + Joystick-Teleop) using the unified launch file:
-
-```bash
-ros2 launch gubot_bringup launch_all_real.launch.py
-```
-
-*Notes:*
-
-- *Nerf hardware is enabled by default (`use_nerf_hardware:=true` inside the launch file); serial ports are resolved via `/dev/serial/by-id/...` in the URDF (`gubot_description/urdf/ros2_control_hardware.xacro`), not by ACM number.*
-- *For joystick control, run `joy_node` on the remote machine with the gamepad (same `ROS_DOMAIN_ID`, CycloneDDS config from `src/gubot_utils/cycloneDDS/`); only `teleop_node`/`nerf_joy` run on the robot.*
-
-## 5. Run Full System Test
-
-**Terminal 2:**
-While the launch file is running, execute the test script:
-
-```bash
-source install/setup.bash
-python3 src/nerf_launch_system/scripts/full_system_test.py
-```
+Die [ROS-Schnittstelle](README.md) meldet die Übergabe von Befehlen.
+Ein positiver Service-Rückgabewert bestätigt keine mechanische Bewegung.
+Bei fehlender oder veralteter Rückmeldung den Zustand als unbekannt behandeln.

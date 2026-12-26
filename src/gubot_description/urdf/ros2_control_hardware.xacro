@@ -13,6 +13,11 @@
     <xacro:arg name="nerf_tilt_max" default="0.52"/>
     <xacro:include filename="$(find nerf_launch_system)/description/urdf/ros2_control_hardware_nerf.xacro" />
     <xacro:include filename="ros2_control_common.xacro"/>
+    <!-- A real manager must own just one USB device. "all" remains available
+         for standalone URDF inspection and compatibility with older exports. -->
+    <xacro:arg name="hardware_scope" default="all"/>
+    <xacro:property name="scope" value="$(arg hardware_scope)"/>
+    <xacro:if value="${scope in ('drive', 'all')}">
     <ros2_control name="RealRobot" type="system">
         <hardware>
             <plugin>mecanum_pico/MecanumPicoHardware</plugin>
@@ -32,9 +37,12 @@
         <xacro:ros2_control_wheel_joint name="rr_wheel_joint" sim="false"/>
         <xacro:ros2_control_imu_sensor/>
     </ros2_control>
-    <xacro:if value="$(arg use_nerf_hardware)">
+    </xacro:if>
+    <xacro:if value="${scope in ('nerf', 'all')}">
+      <xacro:if value="$(arg use_nerf_hardware)">
         <!-- Einzige Quelle der Wahrheit für den NerfSystem-Block: Macro aus
              nerf_launch_system statt lokal dupliziert (vermeidet Drift). -->
         <xacro:nerf_ros2_control_hardware port="$(arg nerf_port)" tilt_min="$(arg nerf_tilt_min)" tilt_max="$(arg nerf_tilt_max)"/>
+      </xacro:if>
     </xacro:if>
 </robot>

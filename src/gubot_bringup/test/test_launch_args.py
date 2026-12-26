@@ -15,16 +15,36 @@
 """Tests for verifying launch file syntax and start script behavior."""
 
 import os
+import runpy
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from unittest.mock import patch
 
 from ament_index_python.packages import get_package_share_directory
 
 # Workspace-Root dynamisch aus der Testdatei ableiten
 _TEST_DIR = os.path.dirname(os.path.abspath(__file__))
-_WORKSPACE_DIR = os.path.abspath(os.path.join(_TEST_DIR, "..", "..", ".."))
+_SOURCES_DIR = Path(_TEST_DIR).parents[1]
+
+
+def test_optional_port_uses_override_and_skips_unavailable_module():
+    from launch import LaunchContext
+
+    preflight = runpy.run_path(str(Path(_TEST_DIR).parent / "launch/preflight.py"))
+    for exists, accessible, expected in (
+            (False, False, "false"), (True, False, "false"), (True, True, "true")):
+        context = LaunchContext()
+        context.launch_configurations.update(use_nerf_hardware="true", nerf_port="/mock/optional")
+        action = preflight["optional_nerf_action"]()
+        with patch("os.path.exists", return_value=exists) as check, \
+                patch("os.access", return_value=accessible):
+            actions = action.execute(context)
+        check.assert_called_once_with("/mock/optional")
+        for item in actions:
+            item.execute(context)
+        assert context.launch_configurations["use_nerf_hardware"] == expected
 
 
 def test_launch_all_real_syntax_and_dependencies():
@@ -62,7 +82,7 @@ def test_start_robot_sh_execution_dry_run():
         relative = Path("src/gubot_utils/scripts/start_robot.sh")
         script = root / relative
         script.parent.mkdir(parents=True)
-        shutil.copyfile(Path(_WORKSPACE_DIR) / relative, script)
+        shutil.copyfile(_SOURCES_DIR / "gubot_utils/scripts/start_robot.sh", script)
         (root / "install").mkdir()
         (root / "install/setup.bash").write_text('ros2() { echo "Mocked ros2 $*"; }\n')
         for args, expected in (([], "false"), (["--face"], "true")):

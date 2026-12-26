@@ -3,6 +3,8 @@
 ROS 2 hardware interface for a **4-wheel mecanum drive** robot controlled by a
 **Raspberry Pi Pico** via USB-CDC serial.
 
+[Hardware, pin assignments and step-by-step flashing guide](../../HARDWARE.md#pico-flashen)
+
 Refactored from `diffdrive_arduino` (2-wheel diff drive).
 
 ---
@@ -11,15 +13,15 @@ Refactored from `diffdrive_arduino` (2-wheel diff drive).
 
 ```
 [ Nav2 / Teleop ]
-      │  geometry_msgs/TwistStamped (cmd_vel)
+      │  geometry_msgs/msg/Twist (cmd_vel)
       ▼
-[ mecanum_drive_controller ]  ← ros2_controllers
+[ mecanum_drive_controller ]  ← gubot_mecanum_drive_controller
       │  velocity commands: FL, FR, RL, RR  (rad/s)
       ▼
 [ MecanumPicoHardware ]       ← THIS PACKAGE (SystemInterface)
-      │  Serial UART (USB-CDC)  115200 baud
+      │  USB-CDC serial  115200 baud
       │  "m <fl> <fr> <rl> <rr>\r"   → Pico (ticks/loop)
-      │  "e <fl> <fr> <rl> <rr>\r\n" ← Pico (encoder counts)
+      │  "e <fl> <fr> <rl> <rr>\n" ← Pico (encoder counts)
       ▼
 [ Raspberry Pi Pico ]         ← pico_firmware/
       │  PWM + H-bridge × 4
@@ -46,11 +48,10 @@ mecanum_pico/
 ├── description/
 │   └── ros2_control/
 │       └── mecanum_pico.ros2_control.xacro  ← 4-joint URDF block
-├── pico_firmware/                        ← RP2040 C firmware
-│   ├── main.c
-│   ├── motor.h
-│   ├── board_config.h                    ← GPIO pin assignments
-│   ├── CMakeLists.txt
+├── pico_firmware/                        ← PlatformIO, RP2040, Arduino-Pico
+│   ├── src/main.cpp
+│   ├── include/board_config.h             ← GPIO pin assignments
+│   ├── platformio.ini
 │   └── README.md
 └── test/
     ├── test_wheel.cpp                    ← Sprint 1 unit tests
@@ -109,47 +110,41 @@ ros2 launch mecanum_pico mecanum_pico.launch.py use_mock_hardware:=true
 ros2 control list_hardware_interfaces
 # Expected:
 #   command interfaces:
-#     front_left_wheel_joint/velocity  [available] [claimed]
-#     front_right_wheel_joint/velocity [available] [claimed]
-#     rear_left_wheel_joint/velocity   [available] [claimed]
-#     rear_right_wheel_joint/velocity  [available] [claimed]
+#     fl_wheel_joint/velocity  [available] [claimed]
+#     fr_wheel_joint/velocity [available] [claimed]
+#     rl_wheel_joint/velocity   [available] [claimed]
+#     rr_wheel_joint/velocity  [available] [claimed]
 ```
 
 ### Running (real hardware)
 
+For the complete robot use the [Gubot bringup](../../HARDWARE.md#raspberry-pi).
+Never start two hardware managers on the same Pico.
+
 ```bash
 ros2 launch mecanum_pico mecanum_pico.launch.py
-# Pico must be connected; udev rule recommended (see pico_firmware/README.md)
+# Standalone only. Check the device path before launch.
 ```
 
 ---
 
 ## Controller Configuration
 
-`bringup/config/mecanum_controllers.yaml` — values marked **MEASURE YOUR ROBOT**
-must be calibrated in Sprint 7:
+The standalone example and the complete robot use different parameters.
+Verify dimensions and encoder counts on the actual robot before driving.
 
-| Parameter | Default | How to calibrate |
-|-----------|---------|-----------------|
-| `wheels_radius` | 0.05 m | Drive 1 m, compare `/odom` to ground truth |
-| `sum_of_robot_center_projection_on_X_Y_axis` | 0.30 m | Command rotation, minimize translation |
-| `enc_counts_per_rev` | 1440 | Rotate wheel 1 rev manually, count ticks |
+| Parameter | Standalone example | Gubot |
+|---|---:|---:|
+| `wheel_radius` | 0.05 m | 0.05 m |
+| `wheel_separation_x` | 0.25 m | 0.226 m |
+| `wheel_separation_y` | 0.20 m | 0.297 m |
+| `enc_counts_per_rev` | 1440 | 3436 |
 
----
-
-## Calibration
-
-See Sprint 7 procedures:
-
-1. **Encoder calibration** — `m 0 0 0 0\r`, rotate each wheel one full revolution,
-   record tick count, update `enc_counts_per_rev`.
-2. **Wheel radius** — Drive straight 1 m, compare `/odom` X to ground truth.
-3. **Chassis geometry** — Command `angular.z = 1.0` for 6.28 s; adjust
-   `sum_of_robot_center_projection_on_X_Y_axis` until translation drift < 5 cm.
-4. **Strafe test** — Command `linear.y = 0.1 m/s`; robot must move laterally
-   with < 5 cm forward drift. This is the critical mecanum sanity check.
-
----
+Compare the standalone [controller](bringup/config/mecanum_controllers.yaml)
+and [Xacro](description/ros2_control/mecanum_pico.ros2_control.xacro) with
+the Gubot [controller](../gubot_controller/config/controllers.yaml) and
+[Xacro](../gubot_description/urdf/ros2_control_hardware.xacro).
+See [encoder verification](../../HARDWARE.md#pinbelegung).
 
 ## IMU (ICM-20948)
 

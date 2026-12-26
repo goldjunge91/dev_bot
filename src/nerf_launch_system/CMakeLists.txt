@@ -72,6 +72,8 @@ install(DIRECTORY launch config description firmware worlds
 # ---------------------------------------------------------------------------
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_service_feedback test/test_service_feedback.py)
 
   # /diagnostics reporting (serial connection, armed state, control-loop rate)
   ament_add_gtest(test_nerf_diagnostics test/test_nerf_diagnostics.cpp)

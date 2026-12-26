@@ -1,57 +1,22 @@
 # NERF OS PRO - Modular PlatformIO Edition
 
-Dieses Projekt ist eine modulare Firmware für selbst gebaute Nerf-Dart Launcher Vorrichtung. Der Code basiert auf C++ und nutzt eine Finite State Machine (FSM), um Sicherheit, Schusszyklen und Hardware-Steuerung präzise zu verwalten.
+Die C++-Firmware für den optionalen Blaster verwendet eine Zustandsmaschine (FSM). Die Stromversorgung der Aktoren muss für den Flash-Test getrennt bleiben.
 
 Das Projekt wurde für **PlatformIO** (VS Code / CLion) optimiert und trennt Konfiguration, Logik und Kommunikation sauber voneinander.
 
-## 📂 Projektstruktur
+## Aufbau und Installation
 
-Die Dateistruktur wurde modularisiert, um die Wartbarkeit zu erhöhen.
+[Pro Micro prüfen und flashen](../../../../HARDWARE.md#pro-micro).
+Das einzige Firmwareprofil in [platformio.ini](platformio.ini) heißt
+`leonardo`. Die `native`-Profile sind Hosttests. Platine, Takt, Spannung
+und Bootloader vor dem Upload prüfen.
 
-```text
-NERF_MICRO
-│
-├── include
-│   └── Config.h            # ZENTRALE KONFIGURATION
-│                           # Hier werden Pins, Timings und Kalibrierungswerte
-│                           # definiert. Diese Datei ist global verfügbar.
-│
-├── lib
-│   ├── Control             # KERN-LOGIK (Hardware-Abstraktion)
-│   │   ├── FiringFSM.h     # Definition der Zustandsmaschine (State Machine)
-│   │   ├── FiringFSM.cpp   # Logik der Zustandsübergänge (Idle, Push, Brake...)
-│   │   ├── Launcher.h      # Steuerung von Flywheels (ESCs) & Pusher
-│   │   ├── Launcher.cpp    # Implementierung der Hardware-Treiber
-│   │   ├── Tilt.h          # Separate Klasse für Neigungsmechanik
-│   │   └── Tilt.cpp        # Logik für Tilt-Servos
-│   │
-│   └── Comms               # KOMMUNIKATION
-│       ├── Comms.h         # Header für Serial/UART Parser
-│       └── Comms.cpp       # Verarbeitet Befehle von USB & Serial1
-│
-├── src
-│   └── main.cpp            # EINSTIEGSPUNKT
-│                           # Initialisiert Objekte und startet den Loop.
-│
-├── platformio.ini          # PROJEKT-SETTINGS & LIBRARY DEPENDENCIES
-└── README.md               # DIESE DATEI
-
-```
-
-## 🚀 Installation & Setup
-
-### Voraussetzungen
-
-* **IDE:** CLion (mit PlatformIO Plugin) oder VS Code (mit PlatformIO Extension).
-* **Hardware:** Arduino-kompatibles Board (z.B. Leonardo, Micro, Nano).
-
-## ⚙️ Konfiguration
-
-Alle Anpassungen an der Hardware sollten ausschließlich in der Datei **`include/Config.h`** vorgenommen werden.
-
-* **Pin-Mapping:** Definiert, an welchen Pins ESCs, Servos und Sensoren hängen.
-* **Timings:** Schussdauer (`SHOT_DURATION`), Hochlaufzeit (`SPINUP_MS`).
-* **Kalibrierung:** Nullpunkte für Servos (`SHOT_NEUTRAL`, `TILT_NEUTRAL`).
+- [src/main.cpp](src/main.cpp) initialisiert USB, UART und die Hauptschleife.
+- [include/Config.h](include/Config.h) enthält Pins, Zeiten und Vorgaben
+  wie `SHOT_DURATION_DEFAULT` und `TILT_NEUTRAL_DEFAULT`.
+- [lib/Comms](lib/Comms/) verarbeitet serielle Befehle.
+- [lib/FSM](lib/FSM/) enthält die Zustandsmaschine.
+- [lib/Control](lib/Control/) enthält die Hardwaresteuerung.
 
 ## 📡 Serial Command Interface
 
@@ -65,20 +30,20 @@ Grundlegende Befehle für den Status und die Sicherheit des Blasters.
 | Befehl | Beschreibung |
 | --- | --- |
 | `ARM` | **Scharfschalten.** Aktiviert die ESC-Signalausgabe. |
-| `DISARM` | **Entschärfen.** Stoppt alle Motoren sofort (Sicherheits-Modus). |
-| `STOP` | Not-Aus (Alias für DISARM). |
+| `DISARM` | Fordert das Entschärfen in der Firmware an. |
+| `STOP` | Alias für DISARM. Die Versorgung bleibt eingeschaltet. |
 | `STATUS` | Zeigt den Systemstatus (ARMED / DISARMED) an. |
 | `HELP` | Listet alle verfügbaren Befehle auf. |
 | `SAVE` | Gibt die aktuelle Konfiguration (Nullpunkte, Timings) auf der Konsole aus. |
 
 ### 2. Firing (Schusssteuerung)
 
-Befehle, die direkt mechanische Aktionen auslösen (nur im ARMED-Zustand möglich).
+Diese Befehle können Mechanik bewegen. Für den Flash-Test ausschließlich `STATUS` verwenden.
 
 | Befehl | Beschreibung |
 | --- | --- |
 | `SHOT <val>` | Startet einen kompletten Schusszyklus. `<val>` = Leistung in % (0-100). |
-| `TEST_ESC <val>` | Startet **nur** die Flywheels dauerhaft (zum Testen der Motoren). |
+| `TEST_ESC <val>` | Zeitbegrenzter ESC-Test gemäß `ESC_TEST_LIMIT_MS`. |
 | `TEST_SHOT <ms>` | Betätigt **nur** den Pusher (ohne Flywheels). Ideal zum Testen der Mechanik. |
 
 ### 3. Tilt (Neigung)
@@ -89,7 +54,7 @@ Steuerung der Höhenverstellung.
 | --- | --- |
 | `UP <ms>` | Fährt den Blaster für `ms` Millisekunden nach oben. |
 | `DN <ms>` | Fährt den Blaster für `ms` Millisekunden nach unten. |
-| `T_POS <us>` | Fährt den Tilt-Servo auf eine absolute Position (500-2500 µs). |
+| `T_POS <us>` | Gibt einen Pulswert vor. Der Winkel wird nicht gemessen. |
 | `TU` / `TD` | "Tilt Up/Down Nudge": Kleine Schritte zur Feinjustierung. |
 
 ### 4. Wartung & Setup (Kalibrierung)
@@ -98,7 +63,7 @@ Steuerung der Höhenverstellung.
 
 | Befehl | Beschreibung |
 | --- | --- |
-| `CAL` | **ESC-Kalibrierung.** Startet den Prozess zum Einlernen der ESC-Gaswege (Max -> Min). **Anleitung beachten!** |
+| `CAL` | **ESC-Kalibrierung.** Startet den Prozess zum Einlernen der ESC-Gaswege (Max -> Min). Kein Schritt der Flash-Prüfung. |
 | `PWM <us>` | Sendet ein rohes PWM-Signal (Mikrosekunden) an die ESCs (Manuelle Kontrolle). |
 | `NF` / `NB` | "Nudge Fwd/Back": Bewegt den Pusher schrittweise vor/zurück (bei Klemmern). |
 | `ZERO_S <us>` | Setzt den Nullpunkt (Ruheposition) des **Shot-Servos** (Pusher). |

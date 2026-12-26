@@ -87,6 +87,20 @@ def render(*extra_args):
     return result.stdout
 
 
+@pytest.mark.parametrize("scope,plugin", [
+    ("drive", "mecanum_pico/MecanumPicoHardware"),
+    ("nerf", "nerf_launch_system/NerfSystem"),
+])
+def test_hardware_manager_owns_exactly_one_device(scope, plugin):
+    root = ET.fromstring(render("sim_mode:=false", "use_nerf_hardware:=true",
+                                "hardware_scope:=" + scope))
+    assert [p.text for p in root.findall("ros2_control/hardware/plugin")] == [plugin]
+    joints = {j.attrib["name"] for j in root.findall("ros2_control/joint")}
+    assert joints == ({"fl_wheel_joint", "fr_wheel_joint", "rl_wheel_joint", "rr_wheel_joint"}
+                      if scope == "drive" else
+                      {"trigger_joint", "dart_pusher_joint", "system_arming_joint"})
+
+
 VARIANTS = [
     ("sim_mode:=true", "use_nerf_hardware:=false"),
     ("sim_mode:=true", "use_nerf_hardware:=true"),

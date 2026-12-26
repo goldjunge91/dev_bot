@@ -33,9 +33,18 @@ from launch.conditions import IfCondition, UnlessCondition
 from launch.event_handlers import OnProcessExit, OnProcessIO
 from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+
+
+OPTIONAL_REMAPS = [
+    ("tilt_controller/commands", "/tilt_controller/commands"),
+    ("shooter_controller/commands", "/shooter_controller/commands"),
+    ("arming_controller/commands", "/arming_controller/commands"),
+    ("joint_states", "/joint_states"),
+]
 
 
 def generate_launch_description():
@@ -73,7 +82,7 @@ def generate_launch_description():
     twist_mux = Node(
         package="twist_mux",
         executable="twist_mux",
-        parameters=[twist_mux_config],
+        parameters=[LaunchConfiguration("mux_config", default=twist_mux_config)],
         # /cmd_vel ist der gemeinsame Topic-Vertrag (Sim + Real): der Controller
         # wird per Remap auf cmd_vel gelegt — in der Sim durch das gz-Plugin
         # (ros2_control_gazebo_ign_fortress.xacro), auf echter Hardware durch
@@ -153,26 +162,48 @@ def generate_launch_description():
     # 5. Nerf-Kette (nur wenn use_nerf_hardware=true)
     # Spawner startet sequenziell NACH dem Basis-Spawner (OnProcessExit) —
     # verhindert DDS "Thundering Herd" (Pattern aus launch_robot.launch.py).
-    nerf_controllers_spawner = Node(
-        package="controller_manager",
-        executable="spawner",
-        arguments=[
-            "tilt_controller",
-            "shooter_controller",
-            "arming_controller",
-            "-c",
-            "controller_manager",
-            "--controller-manager-timeout",
-            "60",
-        ],
-        output="screen",
-        condition=IfCondition(use_nerf_hardware),
+    # Never load the optional serial plugin in the drive process. The second
+    # manager uses the same geometry but only owns the three optional joints.
+    optional_description = Command([
+        "xacro ", PathJoinSubstitution([
+            FindPackageShare("gubot_description"), "urdf", "gubot_one_main.urdf.xacro"]),
+        " sim_mode:=false use_nerf_hardware:=true hardware_scope:=nerf nerf_port:=",
+        LaunchConfiguration("nerf_port"),
+    ])
+    optional_manager = Node(
+        package="controller_manager", executable="ros2_control_node",
+        namespace="nerf_hw", output="screen",
+        parameters=[controller_config, {
+            "robot_description": ParameterValue(optional_description, value_type=str),
+        }],
+        remappings=OPTIONAL_REMAPS,
     )
+
+    def optional_spawner(manager, extra=()):
+        return Node(
+            package="controller_manager", executable="spawner",
+            arguments=["tilt_controller", "shooter_controller", "arming_controller",
+                       *extra, "-c", manager, "--controller-manager-timeout", "60"],
+            output="screen",
+        )
+
+    nerf_controllers_spawner = optional_spawner("controller_manager")
+    hardware_spawner = optional_spawner(
+        "/nerf_hw/controller_manager", ("joint_state_broadcaster",))
+
+    def after_drive(event, context):
+        if event.returncode != 0:
+            return [EmitEvent(event=Shutdown(reason="Drive controllers unavailable"))]
+        if not IfCondition(use_nerf_hardware).evaluate(context):
+            return []
+        if IfCondition(use_sim_time).evaluate(context):
+            return [nerf_controllers_spawner]
+        return [optional_manager, hardware_spawner]
 
     delayed_nerf_spawner = RegisterEventHandler(
         OnProcessExit(
             target_action=controllers_spawner,
-            on_exit=[nerf_controllers_spawner],
+            on_exit=after_drive,
         )
     )
 
@@ -209,13 +240,25 @@ def generate_launch_description():
             on_exit=start_optional_controls,
         )
     )
+    hardware_control = RegisterEventHandler(
+        OnProcessExit(target_action=hardware_spawner, on_exit=start_optional_controls)
+    )
 
     return LaunchDescription(
         [
-            DeclareLaunchArgument("use_sim_time", default_value="false"),
-            DeclareLaunchArgument("use_ros2_control", default_value="true"),
-            DeclareLaunchArgument("use_nerf_hardware", default_value="false"),
-            DeclareLaunchArgument("show_nerf_model", default_value="false"),
+            DeclareLaunchArgument("use_sim_time", default_value="false",
+                                  description="Use the simulator clock and Gazebo controllers."),
+            DeclareLaunchArgument("use_ros2_control", default_value="true",
+                                  description="Include ros2_control in the robot description."),
+            DeclareLaunchArgument("use_nerf_hardware", default_value="false",
+                                  description="Enable the optional module, simulated in Gazebo."),
+            DeclareLaunchArgument("show_nerf_model", default_value="false",
+                                  description="Show the model without opening a serial port."),
+            DeclareLaunchArgument(
+                "nerf_port",
+                default_value="/dev/serial/by-id/usb-Arduino_LLC_Arduino_Leonardo-if00",
+                description="USB device for the optional controller manager.",
+            ),
             DeclareLaunchArgument(
                 "use_camera",
                 default_value="true",
@@ -233,5 +276,6 @@ def generate_launch_description():
             controllers_monitor,
             delayed_nerf_spawner,
             delayed_nerf_control,
+            hardware_control,
         ]
     )

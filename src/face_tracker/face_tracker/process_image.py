@@ -41,12 +41,12 @@ def find_and_identify_faces(image, known_encodings, known_names, tolerance=0.6, 
     """Erkennt Gesichter im Bild und identifiziert sie anhand gespeicherter Encodings."""
     rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     face_locations = face_recognition.face_locations(rgb_image, model=model)
-    face_encodings = face_recognition.face_encodings(rgb_image, face_locations)
-
-    face_names = []
-    for encoding in face_encodings:
-        name = "unknown"
-        if len(known_encodings) > 0:
+    # Detection alone needs no face embeddings. Avoid an expensive second
+    # inference on the camera worker when the operator has no profiles.
+    face_names = ["unknown"] * len(face_locations)
+    if len(known_encodings) > 0:
+        encodings = face_recognition.face_encodings(rgb_image, face_locations)
+        for index, encoding in enumerate(encodings):
             matches = face_recognition.compare_faces(
                 known_encodings, encoding, tolerance=tolerance
             )
@@ -54,8 +54,7 @@ def find_and_identify_faces(image, known_encodings, known_names, tolerance=0.6, 
             if True in matches:
                 best_match_index = int(np.argmin(face_distances))
                 if matches[best_match_index]:
-                    name = known_names[best_match_index]
-        face_names.append(name)
+                    face_names[index] = known_names[best_match_index]
 
     out_image = draw_face_boxes(image.copy(), face_locations, face_names)
     return face_locations, face_names, out_image

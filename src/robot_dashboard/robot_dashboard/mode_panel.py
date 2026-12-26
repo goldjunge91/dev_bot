@@ -23,7 +23,7 @@ class ModeBar(QFrame):
         self.group = QButtonGroup(self)
         self.buttons = {}
         for mode, title in (("manual", "Manuell"), ("observe", "Gesichtserkennung"),
-                            ("patrol", "Patrouille")):
+                            ("patrol", "Patrouille"), ("map", "Karte && Ziele")):
             button = QPushButton(title)
             button.setCheckable(True)
             button.setFocusPolicy(Qt.NoFocus)

@@ -1,4 +1,9 @@
 gubot_mecanum_drive_controller:
+  start_locked_on_hardware: {
+    type: bool,
+    default_value: false,
+    description: "Require explicit operator reset at startup without simulation time.",
+  }
   front_left_wheel_name: {
     type: string,
     description: "Link name of the front left side wheel",

@@ -1,0 +1,9 @@
+---
+# Gazebo dashboard owns the only drive input, including approved Nav2 commands.
+twist_mux:
+  ros__parameters:
+    topics:
+      dashboard:
+        topic: gubot_sim/manual
+        timeout: 0.5
+        priority: 100

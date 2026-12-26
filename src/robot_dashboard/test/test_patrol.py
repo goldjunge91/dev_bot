@@ -45,7 +45,9 @@ def test_lost_heartbeat_or_clock_reset_requires_operator():
 
 
 def test_obstacle_stops_or_uses_clear_side():
-    for points in ([(.4, 0.)], [(.45, .2), (0., -.4)], [(.32, 0.)]):
+    for points in ([(.4, 0.)], [(.45, .2), (0., -.4)], [(.32, 0.)],
+                   [(.4, .15), (.48, 0.)], [(.48, 0.), (.4, .15)],
+                   [(.4, .15), (.49, -.15)]):
         patrol = DashboardPatrol()
         assert run(patrol, 0., points=points)[0] == ZERO
         assert run(patrol, 1.)[0] == ZERO

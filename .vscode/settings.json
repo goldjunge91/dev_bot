@@ -31,9 +31,10 @@
     "ROS2.distro": "humble",
     "editor.formatOnSave": true,
     "python.analysis.extraPaths": [
-        "/home/ros/projects/my_new_robot_9e34131/install/nerf_launch_system/local/lib/python3.10/dist-packages",
-        "/home/ros/projects/my_new_robot_9e34131/build/face_tracker",
-        "/home/ros/projects/my_new_robot_9e34131/install/face_tracker/lib/python3.10/site-packages",
+        "${workspaceFolder}/src/nerf_launch_system",
+        "${workspaceFolder}/src/face_tracker",
+        "${workspaceFolder}/src/gubot_patrol",
+        "${workspaceFolder}/src/robot_dashboard",
         "/opt/ros/humble/lib/python3.10/site-packages",
         "/opt/ros/humble/local/lib/python3.10/dist-packages"
     ],

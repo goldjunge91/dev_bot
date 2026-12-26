@@ -63,6 +63,7 @@ def generate_launch_description():
             use_ros2_control,
             " sim_mode:=",
             use_sim_time,
+            " hardware_scope:=drive",
             " use_nerf_hardware:=",
             use_nerf_hardware,
             " show_nerf_model:=",
@@ -111,7 +112,8 @@ def generate_launch_description():
                 default_value="false",
                 description="Enable Nerf hardware if true",
             ),
-            DeclareLaunchArgument("show_nerf_model", default_value="false"),
+            DeclareLaunchArgument("show_nerf_model", default_value="false",
+                                  description="Show the model without opening a serial port."),
             DeclareLaunchArgument(
                 "use_camera",
                 default_value="true",

@@ -46,57 +46,26 @@ Configurable via `AUTO_STOP_MS` in `board_config.h`.
 
 ---
 
-## Wiring — TB6612 Motor Driver
+## Wiring and flashing
 
-| Motor       | Index | PWM Pin | IN1 Pin | IN2 Pin | Enc A | Enc B |
-| ----------- | ----- | ------- | ------- | ------- | ----- | ----- |
-| Front-Left  | 0     | GP2     | GP3     | GP4     | GP5   | GP6   |
-| Front-Right | 1     | GP7     | GP8     | GP9     | GP10  | GP11  |
-| Rear-Left   | 2     | GP12    | GP13    | GP14    | GP15  | GP16* |
-| Rear-Right  | 3     | GP17*   | GP18*   | GP19*   | GP20  | GP21  |
+Use the [Gubot wiring table](../../../HARDWARE.md#pinbelegung) and
+[BOOTSEL procedure](../../../HARDWARE.md#pico-flashen). GPIO numbers in
+[board_config.h](include/board_config.h) define the actual build. The rear
+wheel pins are reserved pending verification. The IMU uses SPI0.
 
-> **\* Pin conflict warning:** GP16–GP19 overlap with the default IMU SPI0 pins.
-> If using both RL/RR motors and the ICM-20948 simultaneously, remap either
-> the motor pins or use SPI1 (e.g. GP22/CS, GP26/SCK, GP27/MOSI, GP28/MISO).
-> Edit `board_config.h` — both tables are clearly commented.
-
-**TB6612 STBY pin:** Wire to 3.3 V, or define `TB6612_STBY_PIN` in `board_config.h`
-to let the firmware drive it HIGH on startup.
-
----
-
-## Wiring — ICM-20948 IMU (SPI0 default)
-
-| Signal | Pico GPIO | ICM-20948 pin |
-| ------ | --------- | ------------- |
-| CS     | GP17      | NCS           |
-| SCK    | GP18      | SCLK / SCL    |
-| MOSI   | GP19      | SDI           |
-| MISO   | GP16      | ADA / SDO     |
-| VCC    | 3.3 V     | VDD           |
-| GND    | GND       | GND           |
-
-To change pins: edit `IMU_CS_PIN`, `IMU_SCK_PIN`, `IMU_MOSI_PIN`, `IMU_MISO_PIN`,
-and `IMU_SPI_PORT` in `board_config.h`.
-
----
-
-## Building
+Build from the repository root with PlatformIO. The entry point is
+[src/main.cpp](src/main.cpp) using the Arduino-Pico core.
 
 ```bash
-# Prerequisites: Pico SDK installed, PICO_SDK_PATH set
-cd mecanum_pico/pico_firmware
-mkdir build && cd build
-cmake ..
-make -j4
-# Flash: copy mecanum_pico_firmware.uf2 to Pico (hold BOOTSEL while plugging in)
+pio run -d src/mecanum_pico/pico_firmware -e pico
 ```
 
----
+Output relative to this directory is `.pio/build/pico/firmware.uf2`.
+Use [serial diagnostics](../../../HARDWARE.md#serieller-test) before ROS.
 
 ## PID Tuning
 
-Default gains (from ROSArduinoBridge): `Kp=20  Kd=12  Ki=0  Ko=50`
+Default gains (from `include/board_config.h`): `Kp=20  Kd=12  Ki=0  Ko=50`
 
 Runtime update without reflashing:
 
@@ -110,26 +79,16 @@ to reduce sensitivity if PWM saturates at low speeds.
 
 ---
 
-## udev Rule (Linux host)
+## Linux host
 
-```bash
-SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", SYMLINK+="pico_mecanum"
-```
-
-Save to `/etc/udev/rules.d/99-pico-mecanum.rules`, then:
-
-```bash
-sudo udevadm control --reload-rules && sudo udevadm trigger
-```
-
----
+Match the exact [USB by-id path](../../../HARDWARE.md#raspberry-pi)
+to the board. A generic USB vendor rule can match multiple controllers.
 
 ## Troubleshooting
 
 | Symptom                        | Likely cause           | Fix                                                             |
 | ------------------------------ | ---------------------- | --------------------------------------------------------------- |
 | `IMU_ERROR` on `i`             | Wiring / pin conflict  | Check SPI pins vs motor pins in `board_config.h`                |
-| Motor spins wrong direction    | `MOTOR_REVERSE[]`      | Set `1` for affected index in `motor_driver.c`                  |
-| Encoder counts wrong direction | Swap ENC_A / ENC_B     | Swap A and B pin defines in `board_config.h`                    |
-| Robot spins on strafe          | FL/RR or FR/RL swapped | Verify motor index mapping matches physical layout              |
-| No USB serial output           | stdio_usb not ready    | Add `sleep_ms(500)` after `stdio_init_all()` (already included) |
+| Motor spins wrong direction | Channel or polarity mismatch | Isolate power and verify the driver wiring and wheel order |
+| Encoder counts wrong direction | Encoder A/B order | Compare wiring with `include/board_config.h` |
+| No USB serial output | Wrong port or cable | Check USB data cable, port ownership and serial monitor after reboot |

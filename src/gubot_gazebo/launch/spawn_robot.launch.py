@@ -162,8 +162,10 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
-            DeclareLaunchArgument("use_sim_time", default_value="true"),
-            DeclareLaunchArgument("use_nerf_hardware", default_value="false"),
+            DeclareLaunchArgument("use_sim_time", default_value="true",
+                                  description="Use the Gazebo clock."),
+            DeclareLaunchArgument("use_nerf_hardware", default_value="false",
+                                  description="Include the simulated launcher joints."),
             DeclareLaunchArgument(
                 "use_camera",
                 default_value="true",

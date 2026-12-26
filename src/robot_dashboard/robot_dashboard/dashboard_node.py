@@ -1,3 +1,4 @@
+import json
 import signal
 import sys
 import re
@@ -23,10 +24,13 @@ import rclpy
 from rclpy.signals import SignalHandlerOptions
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from std_msgs.msg import Float64, String
+from std_msgs.msg import Bool, Float64, String, UInt8
 from sensor_msgs.msg import BatteryState, Imu
 from geometry_msgs.msg import Twist
-from nav_msgs.msg import Odometry
+from nav_msgs.msg import Odometry, OccupancyGrid
+from geometry_msgs.msg import Pose2D
+from rclpy.qos import DurabilityPolicy, QoSProfile
+from robot_dashboard.map_panel import MapPanel
 from rcl_interfaces.msg import Log
 from robot_dashboard.motion_safety import ZERO_VELOCITY, MotionSafetyLatch
 from robot_dashboard.blaster_sim import BASE
@@ -48,12 +52,27 @@ class RosBridge(QObject):
     imuUpdate = pyqtSignal(float, float, float, float, float, float) # ax, ay, az, gx, gy, gz
     teleopStatusUpdate = pyqtSignal(str)
     blasterUpdate = pyqtSignal(str)
+    mapUpdate = pyqtSignal(object)
+    mapStatus = pyqtSignal(str)
+    mapServices = pyqtSignal(int)
+    poseUpdate = pyqtSignal(object)
     cameraUpdate = pyqtSignal(int, float, object, str)
 
 class DashboardNode(Node):
     def __init__(self, bridge):
         super().__init__('robot_dashboard_node')
         self.bridge = bridge
+        self.navigation = self.declare_parameter("navigation", "off").value
+        if self.navigation in ("slam", "map"):
+            self.map_request = self.create_publisher(String, "gubot_sim/map_request", 1)
+            self.create_subscription(OccupancyGrid, "map", bridge.mapUpdate.emit,
+                                     QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+            self.create_subscription(UInt8, "gubot_sim/map_services",
+                                     lambda msg: bridge.mapServices.emit(msg.data), 1)
+            self.create_subscription(String, "gubot_sim/map_status",
+                                     lambda msg: bridge.mapStatus.emit(msg.data), 1)
+            self.create_subscription(Pose2D, "gubot_sim/pose",
+                                     lambda msg: bridge.poseUpdate.emit((msg.x, msg.y, msg.theta)), 1)
         self.camera = CameraPreview(self, bridge.cameraUpdate)
 
         self.declare_parameter("initial_source", "keyboard")
@@ -74,6 +93,7 @@ class DashboardNode(Node):
 
         # Publishers
         self.teleop_source_pub = self.create_publisher(String, "teleop/source", 10)
+        self.sim_stop = self.create_publisher(Bool, "gubot_sim/stop", 10)
         self.teleop_keyboard_pub = self.create_publisher(Twist, "teleop/keyboard", 10)
         self.blaster_action = self.create_publisher(String, BASE + "action", 1)
         self.blaster_tilt = self.create_publisher(Float64, BASE + "tilt", 1)
@@ -159,6 +179,9 @@ class MainWindow(QMainWindow):
         self.bridge = bridge
         self.motion_safety = MotionSafetyLatch()
         self.mode = "manual"
+        self.map_panel = None
+        self.last_pose = -float("inf")
+        self.nav_request = ""
         self.patrol_state = "idle"
         self.pause_reason = ""
         self.motion_safety.select_source(node.initial_source)
@@ -280,6 +303,19 @@ class MainWindow(QMainWindow):
         main_view_layout = QVBoxLayout(main_view)
         self.modes = ModeBar(self.select_mode)
         main_view_layout.addWidget(self.modes)
+        if self.node.navigation in ("slam", "map"):
+            self.map_panel = MapPanel(self.node.navigation, lambda cmd:
+                                      self.node.map_request.publish(String(data=cmd)))
+            self.map_panel.hide()
+            self.map_panel.go.clicked.connect(lambda: self.navigate(True))
+            self.map_panel.stop.clicked.connect(lambda: self.navigate(False))
+            self.bridge.mapUpdate.connect(self.map_panel.grid.receive)
+            self.bridge.mapStatus.connect(self.map_panel.result)
+            self.bridge.mapServices.connect(self.map_panel.services)
+            self.bridge.poseUpdate.connect(self.map_pose)
+            main_view_layout.addWidget(self.map_panel, 1)
+        else:
+            self.modes.buttons["map"].hide()
         self.camera = CameraPanel()
         self.camera.hide()
         self.camera.start.clicked.connect(self.toggle_patrol)
@@ -372,15 +408,35 @@ class MainWindow(QMainWindow):
             widget.setVisible(manual)
         for widget in (self.keyboard_source_btn, self.xbox_source_btn):
             widget.setEnabled(manual)
-        self.camera.setVisible(not manual)
-        self.node.camera.enable(not manual)
+        if self.map_panel:
+            self.nav_request = ""
+            self.map_panel.running = False
+            self.map_panel.setVisible(mode == "map")
+        camera = mode in ("observe", "patrol")
+        self.camera.setVisible(camera)
+        self.node.camera.enable(camera)
         if manual:
             self.camera.clear()
         self.update_motion_safety_ui()
         self.publish_current_command()
 
+    def map_pose(self, pose):
+        self.map_panel.grid.pose = pose
+        self.last_pose = time.monotonic()
+        self.map_panel.refresh()
+
+    def navigate(self, run, message=""):
+        panel = self.map_panel
+        if run and (not panel.go.isEnabled() or self.mode != "map"):
+            return
+        self.nav_request = (f"goal|{time.monotonic_ns()}|" + json.dumps(panel.grid.points[-1:])) if run else ""
+        panel.running = run
+        panel.message.setText(message or ("Nav2 · Ziel angefordert" if run else "Gestoppt"))
+        self.update_motion_safety_ui()
+        self.publish_current_command()
+
     def camera_frame(self, generation, started, image, detail):
-        if self.mode != "manual" and generation == self.node.camera.generation:
+        if self.mode in ("observe", "patrol") and generation == self.node.camera.generation:
             self.camera.frame(started, image, detail)
             self.update_motion_safety_ui()
 
@@ -395,6 +451,9 @@ class MainWindow(QMainWindow):
     def set_patrol(self, state, reason=""):
         self.pause_reason = reason
         self.patrol_state = state
+        if self.map_panel:
+            self.nav_request = (f"route|{time.monotonic_ns()}|" + json.dumps(self.map_panel.grid.points)
+                                if state == "run" else "")
         self.update_motion_safety_ui()
         self.publish_current_command()
 
@@ -441,11 +500,16 @@ class MainWindow(QMainWindow):
 
     def update_teleop_status(self, status):
         self.teleop_status_label.setText(f"Teleop status: {status}")
+        if status.startswith(("Nav done", "Nav stopped")) and self.nav_request:
+            if self.mode == "map":
+                self.navigate(False, status.partition(" · ")[2])
+            elif self.mode == "patrol":
+                self.set_patrol("pause", status.partition(" · ")[2])
         if status.startswith("Patrol interrupted") and self.patrol_state == "run":
             self.set_patrol("pause", status.partition(" · ")[2])
 
     def check_connection_timeout(self):
-        if (self.mode != "manual" and self.camera.image is None
+        if (self.mode in ("observe", "patrol") and self.camera.image is None
                 and time.monotonic() - self.node.camera.last > 3.0):
             self.camera.clear("Kein Kamerabild · Gazebo mit use_camera:=true starten")
         # Check if we haven't received a heartbeat in 2 seconds
@@ -453,7 +517,12 @@ class MainWindow(QMainWindow):
             self.update_connection_status(False)
 
     def emergency_stop(self):
+        if self.node.get_parameter("use_sim_time").value:
+            self.node.sim_stop.publish(Bool(data=True))
         self.patrol_state = "idle"
+        self.nav_request = ""
+        if self.map_panel:
+            self.map_panel.running = False
         self.motion_safety.stop()
         self.blaster.stop()
         self.node.stop_robot()
@@ -461,6 +530,8 @@ class MainWindow(QMainWindow):
         self.append_log("Motion stopped. Dashboard teleop is locked until explicitly re-enabled.")
 
     def re_enable_motion(self):
+        if self.node.get_parameter("use_sim_time").value:
+            self.node.sim_stop.publish(Bool(data=False))
         self.motion_safety.enable()
         self.update_motion_safety_ui()
         self.publish_current_command()
@@ -480,6 +551,17 @@ class MainWindow(QMainWindow):
 
     def update_motion_safety_ui(self):
         self.camera.controls(self.mode == "patrol", self.patrol_state, self.motion_safety.is_locked)
+        if self.map_panel:
+            if self.mode == "patrol":
+                n = len(self.map_panel.grid.points)
+                self.camera.hint.setText(
+                    f"Nav2 · {n} Wegpunkte · Rundfahrt" if n >= 2 else
+                    "Unter Karte & Ziele mindestens zwei Wegpunkte wählen")
+                if self.patrol_state != "run" and (n < 2 or self.map_panel.busy
+                                                   or self.map_panel.grid.pose is None):
+                    self.camera.start.setEnabled(False)
+            self.map_panel.locked = self.motion_safety.is_locked
+            self.map_panel.refresh()
         source = self.motion_safety.source
         self.blaster.set_source(source)
         if self.motion_safety.is_locked:
@@ -503,7 +585,9 @@ class MainWindow(QMainWindow):
 
         self.re_enable_btn.setEnabled(False)
         self.estop_btn.setText("STOP MOTION")
-        if self.mode == "observe":
+        if self.mode == "map":
+            self.motion_status_label.setText("Nav2 · Blaster gesperrt")
+        elif self.mode == "observe":
             self.motion_status_label.setText("Gesichtserkennung · Roboter steht")
         elif self.mode == "patrol":
             label = {"idle": "gestoppt", "run": "aktiv", "pause": "pausiert"}[self.patrol_state]
@@ -573,6 +657,15 @@ class MainWindow(QMainWindow):
         self.publish_current_command()
 
     def publish_current_command(self):
+        if (self.map_panel and self.map_panel.grid.pose is not None
+                and time.monotonic() - self.last_pose > 1):
+            self.map_panel.grid.pose = None
+            self.map_panel.refresh()
+        if self.mode == "map":
+            source = self.nav_request or "map_idle"
+            self.node.publish_managed_teleop(
+                "stop" if self.motion_safety.is_locked else source, ZERO_VELOCITY)
+            return
         if self.mode != "manual":
             if not self.camera.fresh():
                 if self.camera.image is not None:
@@ -582,6 +675,8 @@ class MainWindow(QMainWindow):
                     self.pause_reason = "Kamerabild veraltet"
                 self.update_motion_safety_ui()
             source = "observe" if self.mode == "observe" else "patrol_" + self.patrol_state
+            if self.map_panel and self.patrol_state == "run":
+                source = self.nav_request or "stop"
             self.node.publish_managed_teleop(
                 "stop" if self.motion_safety.is_locked else source, ZERO_VELOCITY)
             return

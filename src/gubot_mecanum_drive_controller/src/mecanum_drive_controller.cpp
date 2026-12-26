@@ -119,7 +119,10 @@ controller_interface::return_type MecanumDriveController::update(
   const auto age_of_last_command = time - last_command_msg->header.stamp;
   // Never modify an object concurrently visible to the subscriber.
   Twist command = *last_command_msg;
-  if (age_of_last_command > cmd_vel_timeout_ ||
+  const bool zero = command.twist.linear.x == 0.0 && command.twist.linear.y == 0.0 &&
+    command.twist.angular.z == 0.0;
+  if (clear_limits_.exchange(false) || inhibited_ || zero ||
+    age_of_last_command > cmd_vel_timeout_ ||
     age_of_last_command < -cmd_vel_timeout_ ||
     !std::isfinite(command.twist.linear.x) || !std::isfinite(command.twist.linear.y) ||
     !std::isfinite(command.twist.angular.z))
@@ -314,33 +317,17 @@ controller_interface::CallbackReturn MecanumDriveController::on_configure(
     return controller_interface::CallbackReturn::ERROR;
   }
 
-  front_left_wheel_name_ = front_left_wheel_name_;
-  front_right_wheel_name_ = front_right_wheel_name_;
-  rear_left_wheel_name_ = rear_left_wheel_name_;
-  rear_right_wheel_name_ = rear_right_wheel_name_;
   params_.odom_frame_id = tf_prefix + params_.odom_frame_id;
   params_.base_frame_id = tf_prefix + params_.base_frame_id;
 
-  const double wheel_separation_x = params_.wheel_separation_y_multiplier *
+  const double wheel_separation_x = params_.wheel_separation_x_multiplier *
     params_.wheel_separation_x;
-  const double wheel_separation_y = params_.wheel_separation_x_multiplier *
+  const double wheel_separation_y = params_.wheel_separation_y_multiplier *
     params_.wheel_separation_y;
   const double wheel_radius = params_.wheel_radius_multiplier * params_.wheel_radius;
 
   odometry_.setWheelParams(wheel_separation_x, wheel_separation_y, wheel_radius);
   odometry_.setVelocityRollingWindowSize(params_.velocity_rolling_window_size);
-
-  auto pose_diagonal = params_.pose_covariance_diagonal;
-  std::copy(pose_diagonal.begin(), pose_diagonal.end(), params_.pose_covariance_diagonal.begin());
-
-  auto twist_diagonal = params_.twist_covariance_diagonal;
-  std::copy(
-    twist_diagonal.begin(), twist_diagonal.end(),
-    params_.twist_covariance_diagonal.begin());
-
-  params_.open_loop = params_.open_loop;
-  params_.position_feedback = params_.position_feedback;
-  params_.enable_odom_tf = params_.enable_odom_tf;
 
   cmd_vel_timeout_ =
     std::chrono::milliseconds{static_cast<int>(params_.cmd_vel_timeout * 1000.0)};
@@ -414,6 +401,25 @@ controller_interface::CallbackReturn MecanumDriveController::on_configure(
   previous_commands_.emplace(empty_twist);
   previous_commands_.emplace(empty_twist);
 
+  const bool simulated = get_node()->get_parameter("use_sim_time").as_bool();
+  if (!simulated && params_.start_locked_on_hardware) {
+    set_stop(false, true);
+  }
+  stop_sub_ = get_node()->create_subscription<std_msgs::msg::Empty>(
+    "~/stop", 1, [this](std_msgs::msg::Empty::ConstSharedPtr) {set_stop(false, true);});
+  using Reset = std_srvs::srv::Trigger;
+  reset_stop_service_ = get_node()->create_service<Reset>(
+    "~/reset_stop",
+    [this](Reset::Request::SharedPtr, Reset::Response::SharedPtr response) {
+      set_stop(false, false);
+      response->success = true;
+      response->message = "Operator stop reset. Waiting for all stops to clear and neutral input.";
+    });
+  if (simulated) {
+    sim_stop_sub_ = get_node()->create_subscription<std_msgs::msg::Bool>(
+      "gubot_sim/stop", 10,
+      [this](std_msgs::msg::Bool::ConstSharedPtr msg) {set_stop(true, msg->data);});
+  }
   // initialize command subscriber
   if (use_stamped_vel_) {
     velocity_command_subscriber_ = get_node()->create_subscription<Twist>(
@@ -432,7 +438,7 @@ controller_interface::CallbackReturn MecanumDriveController::on_configure(
             "time, this message will only be shown once");
           msg->header.stamp = get_node()->get_clock()->now();
         }
-        received_velocity_msg_ptr_.set(std::move(msg));
+        accept_velocity(std::move(msg));
       });
   } else {
     velocity_command_unstamped_subscriber_ =
@@ -449,7 +455,7 @@ controller_interface::CallbackReturn MecanumDriveController::on_configure(
         auto twist_stamped = std::make_shared<Twist>();
         twist_stamped->twist = *msg;
         twist_stamped->header.stamp = get_node()->get_clock()->now();
-        received_velocity_msg_ptr_.set(std::move(twist_stamped));
+        accept_velocity(std::move(twist_stamped));
       });
   }
 
@@ -575,6 +581,40 @@ controller_interface::CallbackReturn MecanumDriveController::on_error(
   return controller_interface::CallbackReturn::SUCCESS;
 }
 
+void MecanumDriveController::set_stop(bool dashboard, bool stop)
+{
+  std::lock_guard<std::mutex> lock(subscription_mutex_);
+  bool & latch = dashboard ? dashboard_stop_ : operator_stop_;
+  if (!stop && !latch) {
+    return;
+  }
+  latch = stop;
+  inhibited_ = true;
+  clear_limits_ = true;
+  received_velocity_msg_ptr_.set(std::make_shared<Twist>());
+}
+
+void MecanumDriveController::accept_velocity(std::shared_ptr<const Twist> msg)
+{
+  // Called with subscription_mutex_ held. Never replay a command after reset.
+  if (operator_stop_ || dashboard_stop_) {
+    return;
+  }
+  if (inhibited_) {
+    const auto & v = msg->twist;
+    const auto age = get_node()->now() - msg->header.stamp;
+    if (v.linear.x != 0.0 || v.linear.y != 0.0 || v.angular.z != 0.0 ||
+      age > cmd_vel_timeout_ || age < -cmd_vel_timeout_)
+    {
+      return;
+    }
+    received_velocity_msg_ptr_.set(std::move(msg));
+    inhibited_ = false;
+    return;
+  }
+  received_velocity_msg_ptr_.set(std::move(msg));
+}
+
 bool MecanumDriveController::reset()
 {
   std::lock_guard<std::mutex> lock(subscription_mutex_);
@@ -590,6 +630,9 @@ bool MecanumDriveController::reset()
   registered_rear_right_wheel_handle_.reset();
 
   subscriber_is_active_ = false;
+  stop_sub_.reset();
+  sim_stop_sub_.reset();
+  reset_stop_service_.reset();
   velocity_command_subscriber_.reset();
   velocity_command_unstamped_subscriber_.reset();
 
@@ -610,8 +653,8 @@ controller_interface::CallbackReturn MecanumDriveController::on_shutdown(
 void MecanumDriveController::halt()
 {
   for (auto * wheel : {registered_front_left_wheel_handle_.get(),
-    registered_front_right_wheel_handle_.get(), registered_rear_left_wheel_handle_.get(),
-    registered_rear_right_wheel_handle_.get()})
+      registered_front_right_wheel_handle_.get(), registered_rear_left_wheel_handle_.get(),
+      registered_rear_right_wheel_handle_.get()})
   {
     if (wheel) {
       wheel->velocity.get().set_value(0.0);

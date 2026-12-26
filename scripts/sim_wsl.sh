@@ -18,11 +18,11 @@ case "${1:-run}" in
     # Only the generated mirror is refreshed. Never sync back into the checkout.
     if [[ -L sources || ! -f "$repo/src/gubot_gazebo/package.xml" ]]; then exit 1; fi
     rsync -rt --delete --exclude=.git --exclude=__pycache__ --exclude=.pio --exclude=.cache --exclude=build --exclude=install --exclude=log --exclude=.pytest_cache --exclude=.venv --exclude=.idea --exclude=.vscode "$repo/src/" sources/
-    colcon build --base-paths sources --parallel-workers 3 --packages-up-to gubot_gazebo
+    colcon build --base-paths sources --parallel-workers 3 --packages-up-to gubot_gazebo gubot_navigation
     if [[ $1 == build ]]; then exit 0; fi
     shift ;;
   run) if (( $# )); then shift; fi ;;
   *) echo 'Usage: bash scripts/sim_wsl.sh {build|start|run} [name:=value ...]' >&2; exit 2 ;;
 esac
 source install/setup.bash
-exec ros2 launch gubot_gazebo simulation.launch.py use_camera:=true dashboard:=true "$@"
+exec ros2 launch gubot_gazebo simulation.launch.py use_camera:=true dashboard:=true navigation:=slam "$@"

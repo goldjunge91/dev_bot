@@ -24,6 +24,7 @@
 #ifndef GUBOT_MECANUM_DRIVE_CONTROLLER__MECANUM_DRIVE_CONTROLLER_HPP_
 #define GUBOT_MECANUM_DRIVE_CONTROLLER__MECANUM_DRIVE_CONTROLLER_HPP_
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -40,6 +41,9 @@
 #include "geometry_msgs/msg/twist_stamped.hpp"
 #include "hardware_interface/handle.hpp"
 #include "nav_msgs/msg/odometry.hpp"
+#include "std_msgs/msg/bool.hpp"
+#include "std_msgs/msg/empty.hpp"
+#include "std_srvs/srv/trigger.hpp"
 #include "odometry.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/state.hpp"
@@ -141,6 +145,17 @@ protected:
 
   // Serialize delivery with lifecycle transitions, never lock this in update().
   std::mutex subscription_mutex_;
+  // Only update() writes wheel handles. Callbacks revoke permission and
+  // invalidate stored commands under the same mutex as the velocity subscribers.
+  void set_stop(bool dashboard, bool stop);
+  void accept_velocity(std::shared_ptr<const Twist> msg);
+  bool operator_stop_ = false;
+  bool dashboard_stop_ = false;
+  std::atomic<bool> inhibited_{false};
+  std::atomic<bool> clear_limits_{false};
+  rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr stop_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sim_stop_sub_;
+  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr reset_stop_service_;
   bool subscriber_is_active_ = false;
   rclcpp::Subscription<Twist>::SharedPtr velocity_command_subscriber_ = nullptr;
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr velocity_command_unstamped_subscriber_

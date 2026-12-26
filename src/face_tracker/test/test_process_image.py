@@ -74,7 +74,11 @@ def test_find_faces_no_locations(monkeypatch):
 def test_find_faces_unknown_without_known_encodings(monkeypatch):
     """Ohne bekannte Encodings heisst jedes Gesicht 'unknown'."""
     monkeypatch.setattr(proc.face_recognition, "face_locations", lambda *a, **k: [(5, 30, 25, 10)])
-    monkeypatch.setattr(proc.face_recognition, "face_encodings", lambda *a, **k: [np.zeros(128)])
+
+    def unnecessary_encoding(*args, **kwargs):
+        raise AssertionError("Detection without profiles should skip embeddings")
+
+    monkeypatch.setattr(proc.face_recognition, "face_encodings", unnecessary_encoding)
     _, names, _ = proc.find_and_identify_faces(_blank_image(), [], [])
     assert names == ["unknown"]
 

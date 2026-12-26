@@ -14,7 +14,8 @@ There are two ways to do the mapping — pick one:
 Every terminal needs the workspace sourced first:
 
 ```bash
-cd ~/projects/my_new_robot_9e34131
+# From the built workspace containing src/ and install/
+source /opt/ros/humble/setup.bash
 source install/setup.bash
 ```
 

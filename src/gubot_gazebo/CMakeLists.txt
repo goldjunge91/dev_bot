@@ -29,6 +29,7 @@ if(BUILD_TESTING)
       300
       ENV
       GUBOT_E2E=1
+      ROS_LOCALHOST_ONLY=1
       ROS_DOMAIN_ID=77)
     set_tests_properties(test_e2e_sim_drive PROPERTIES LABELS "e2e")
   endif()

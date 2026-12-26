@@ -35,7 +35,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -85,7 +85,10 @@ def generate_launch_description():
 
     slam_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(launch_dir, "slam.launch.py")),
-        launch_arguments={"use_sim_time": use_sim_time}.items(),
+        launch_arguments={
+            "params_file": LaunchConfiguration("slam_params_file"),
+            "use_sim_time": use_sim_time,
+        }.items(),
         condition=IfCondition(slam),
     )
 
@@ -104,7 +107,12 @@ def generate_launch_description():
             params_file_dec,
             use_sim_time_dec,
             localization,
-            slam_launch,
+            DeclareLaunchArgument(
+                "slam_params_file",
+                description="Parameter file for online mapping only.",
+                default_value=os.path.join(pkg_share, "config", "slam_toolbox_params.yaml"),
+            ),
+            GroupAction(actions=[slam_launch], scoped=True),
             navigation,
         ]
     )

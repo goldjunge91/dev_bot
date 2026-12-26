@@ -130,7 +130,8 @@ def optional_nerf_action():
     def _run(context):
         if not IfCondition(LaunchConfiguration("use_nerf_hardware")).evaluate(context):
             return []
-        if os.path.exists(NERF_PORT) and os.access(NERF_PORT, os.R_OK | os.W_OK):
+        port = LaunchConfiguration("nerf_port", default=NERF_PORT).perform(context)
+        if os.path.exists(port) and os.access(port, os.R_OK | os.W_OK):
             return []
         return [
             LogInfo(msg="Nerf USB unavailable. Starting drive without Nerf hardware."),

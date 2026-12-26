@@ -2,7 +2,7 @@
 
 import time
 
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import Pose2D, Twist
 from gubot_patrol.route import PatrolSensors
 import rclpy
 from rclpy.clock import Clock, ClockType
@@ -15,6 +15,9 @@ from .blaster_sim import BlasterSim
 from .gamepad import Gamepad
 from .motion import Motion, TIMEOUT, ZERO
 from .patrol import DashboardPatrol
+from .nav_gate import NavGate
+from .maps import Maps, robot_pose
+from .navigation import Navigator
 
 DRIVE_TOPIC = "gubot_sim/manual"
 
@@ -36,15 +39,36 @@ class ManualDrive(Node):
         self.pad = None
         self.request = "stop"
         self.patrol = DashboardPatrol()
+        self.gate = NavGate()
+        self.create_subscription(Twist, "cmd_vel_nav",
+                                 lambda msg: self.gate.receive(msg, time.monotonic()), 1)
         self.sensors = PatrolSensors(self)
+        self.navigation = param("navigation", "off").value
+        if self.navigation in ("slam", "map"):
+            self.maps = Maps(self)
+            self.navigator = Navigator(self)
+            self.map_pose = self.create_publisher(Pose2D, "gubot_sim/pose", 1)
+            self.create_timer(0.2, self.publish_pose)
         self.status = self.create_publisher(String, "teleop/status", 1)
         self.blaster = BlasterSim(self)
         self.create_subscription(String, "teleop/source", self.select, 1)
         self.create_subscription(Twist, "teleop/keyboard", self.keyboard, 1)
         self.create_timer(0.05, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
 
+    def publish_pose(self):
+        pose = robot_pose(self)
+        if pose is not None:
+            self.map_pose.publish(Pose2D(x=pose[0], y=pose[1], theta=pose[2]))
+
     def clock_update(self, msg):
         stamp = (msg.clock.sec, msg.clock.nanosec)
+        if self.sim_stamp is not None and stamp < self.sim_stamp:
+            self.patrol.reset()
+            if self.navigation in ("slam", "map"):
+                self.navigator.fail("Simulation clock reset")
+            if self.request == "patrol_run":
+                self.patrol.interrupted = True
+                self.patrol.reason = "Simulation clock reset"
         if stamp != self.sim_stamp:
             self.last_clock = time.monotonic()
             self.sim_stamp = stamp
@@ -85,6 +109,12 @@ class ManualDrive(Node):
             self.patrol.interrupted = True
             self.patrol.reason = "Dashboard timeout"
         if msg.data != self.request or stale:
+            self.gate.close()
+            if self.navigation in ("slam", "map"):
+                if self.request != msg.data:
+                    self.navigator.change(msg.data)
+                elif stale:
+                    self.navigator.fail("Dashboard timeout")
             self.blaster.lock()
             self.send()
             if msg.data not in ("patrol_run", "patrol_pause"):
@@ -110,7 +140,11 @@ class ManualDrive(Node):
         if self.motion.source == "xbox" and now - self.motion.last_poll >= TIMEOUT:
             self.blaster.lock()
         self.blaster.tick(now, blocked, pad)
-        if self.request in ("observe", "patrol_idle", "patrol_pause", "patrol_run"):
+        if self.navigation in ("slam", "map") and self.request.startswith(("goal|", "route|")):
+            values, status = self.navigator.sample(now, blocked)
+        elif self.navigation in ("slam", "map") and self.request == "patrol_run":
+            values, status = ZERO, "Nav stopped · Wegpunkte fehlen"
+        elif self.request in ("observe", "patrol_idle", "patrol_pause", "patrol_run"):
             if not blocked and now - self.motion.last_source >= TIMEOUT:
                 blocked = "Dashboard timeout"
             stamp = None
@@ -119,6 +153,8 @@ class ManualDrive(Node):
                 stamp = sec + ns * 1e-9
             if self.request == "patrol_run":
                 blocked = blocked or self.sensors.fault(now)
+                if blocked == "Simulationszeit zurückgesetzt":
+                    self.patrol.reset()
             values, status = self.patrol.sample(
                 self.request, stamp, blocked, self.sensors.pose, self.sensors.points)
         elif blocked:
@@ -134,6 +170,8 @@ class ManualDrive(Node):
         if rclpy.ok():
             self.blaster.lock()
             self.send()
+            if self.navigation in ("slam", "map"):
+                self.navigator.cancel()
         if self.pad:
             self.pad.close()
 

@@ -288,8 +288,10 @@ def generate_launch_description():
     return LaunchDescription(
         [
             check_hardware_arg,
-            DeclareLaunchArgument("show_nerf_model", default_value="true"),
-            DeclareLaunchArgument("use_nerf_hardware", default_value="false"),
+            DeclareLaunchArgument("show_nerf_model", default_value="true",
+                                  description="Display the optional module on the robot."),
+            DeclareLaunchArgument("use_nerf_hardware", default_value="false",
+                                  description="Use a separate manager for optional USB hardware."),
             optional_nerf_action(),
             preflight,
             launch_lidar_arg,

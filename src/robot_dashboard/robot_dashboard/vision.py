@@ -31,6 +31,8 @@ def _process_frame(msg, path):
 class CameraPreview:
     def __init__(self, node, signal):
         self.signal = signal
+        self.clock = node.get_clock()
+        self.last_ros = self.last_stamp = None
         self.path = node.declare_parameter(
             "encodings_path", "~/.ros/face_detector/encodings.pkl").value
         self.enabled = False
@@ -49,12 +51,26 @@ class CameraPreview:
             self.last = time.monotonic() - 0.25
 
     def receive(self, msg):
-        generation = self.generation
         now = time.monotonic()
+        ros_now = self.clock.now().nanoseconds
+        if self.last_ros is not None and ros_now < self.last_ros:
+            self.generation += 1
+            self.last_stamp = None
+            if self.enabled:
+                self.signal.emit(self.generation, now, None, "Simulationszeit zurückgesetzt")
+        self.last_ros = ros_now
+        generation = self.generation
         if not self.enabled or now - self.last < 0.25 or (self.job and not self.job.done()):
             return
+        stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
+        # Camera runs at 5 Hz. Reject repeated frames, or frames over three
+        # periods old. Allow 150 ms for skew with the separate clock bridge.
+        if (stamp <= 0 or not -150_000_000 <= ros_now - stamp <= 600_000_000
+                or (self.last_stamp is not None and stamp <= self.last_stamp)):
+            return
+        self.last_stamp = stamp
         self.last = now
-        self.submit(msg, generation, now)
+        self.submit(msg, generation, now - max(0, ros_now - stamp) * 1e-9)
 
     def submit(self, msg, generation, started):
         width, height = msg.width, msg.height

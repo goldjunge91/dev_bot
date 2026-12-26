@@ -17,12 +17,11 @@ Arduino microcontroller (firmware FSM) over serial.
   (also included by `gubot_description` for the full robot).
 - `firmware/` — Arduino firmware for the Nerf microcontroller.
 
-Real robot integration lives in `gubot_bringup`/`gubot_controller`
-(`ros2 launch gubot_bringup launch_all_real.launch.py`), which spawns
-this package's controllers and remaps `/trigger_controller/commands`
-to `/tilt_controller/commands`. This package's own launch files
-(`hardware.launch.py`, `simulate.launch.py`) are for standalone
-bring-up/testing of the launcher in isolation.
+[Hardware, firmware and USB checks](DEPLOYMENT.md) cover the full robot.
+`gubot_bringup` shows the model by default. The physical USB connection
+is opt-in (`use_nerf_hardware:=false` by default), with a separate
+`/nerf_hw/controller_manager`. The drive can run without this module.
+`hardware.launch.py` and `simulate.launch.py` are standalone tools.
 
 ## Build
 
@@ -40,7 +39,7 @@ ros2 launch nerf_launch_system simulate.launch.py
 ## Standalone real hardware
 
 ```bash
-ros2 launch nerf_launch_system hardware.launch.py port:=/dev/ttyACM0
+ros2 launch nerf_launch_system hardware.launch.py --show-args
 ```
 
 ## High-level control API
@@ -52,48 +51,23 @@ tilt position:
 - `0.5` = horizontal (`0.0` rad)
 - `1.0` = up (`tilt_max`, default `+0.52` rad)
 
-On startup (1s after the node comes up), the launcher homes to
-`init_tilt_norm` (parameter, default `0.5` = horizontal).
+Only simulation (`use_sim_time:=true`) requests the initial tilt
+setpoint (default `0.5`). On hardware the node leaves the initial
+position unknown and sends no startup tilt request. The software limits
+above do not establish the mechanical travel of the mounted unit.
 
-Service: `/nerf/fire` (`std_srvs/srv/Trigger`) — triggers a shot. Sends
-`shot_power` (parameter, default `10.0` = 10% flywheel power) to the
-firmware FSM, which runs the full sequence autonomously
-(`SPINNING_UP → PUSHING → BRAKING → COOLDOWN → ARMED`).
+The `/nerf/fire` service (`std_srvs/srv/Trigger`) checks controller
+connectivity and recent enable feedback. A successful response means ROS
+published a request. Device execution remains unconfirmed. See the
+[node implementation](nerf_launch_system/nerf_control_node.py).
 
-### Quick manual test
-
-```bash
-# Status
-ros2 topic echo /joint_states --once
-
-# Tilt to horizontal, then fully up
-ros2 topic pub --once /nerf/tilt std_msgs/msg/Float64 "{data: 0.5}"
-ros2 topic pub --once /nerf/tilt std_msgs/msg/Float64 "{data: 1.0}"
-
-# Fire
-ros2 service call /nerf/fire std_srvs/srv/Trigger
-```
-
-### Direct controller topics (bypasses the high-level node)
+## Read-only checks
 
 ```bash
-# Tilt to a raw joint angle (rad, clamped to [tilt_min, tilt_max])
-ros2 topic pub --once /trigger_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0]}"
-
-# Raw shot power (0-100%); the hardware interface fires once when > 0
-ros2 topic pub --once /pusher_controller/commands std_msgs/msg/Float64MultiArray "{data: [10.0]}"
-ros2 topic pub --once /pusher_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0]}"
-
-# Arm / disarm
-ros2 topic pub --once /arming_controller/commands std_msgs/msg/Float64MultiArray "{data: [1.0]}"
-ros2 topic pub --once /arming_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0]}"
+ros2 service type /nerf/fire
+ros2 topic info /nerf/tilt
 ```
 
-## Troubleshooting
-
-If Gazebo hangs or you get "Address already in use" on restart:
-
-```bash
-pkill -f "ign gazebo"
-ros2 daemon stop
-```
+These endpoints require the high-level node. For the full robot, check
+the [bringup options](../gubot_bringup/README.md) first. Close the
+launch with Ctrl+C in its own terminal.

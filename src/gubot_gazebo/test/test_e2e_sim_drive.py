@@ -53,6 +53,8 @@ from launch.launch_description_sources import (  # noqa: E402
     PythonLaunchDescriptionSource,
 )
 from nav_msgs.msg import Odometry  # noqa: E402
+from std_msgs.msg import Bool, Empty  # noqa: E402
+from std_srvs.srv import Trigger  # noqa: E402
 
 # WSL2: gz-Start ist langsam, EKF braucht erst Sensor-Daten
 SIM_READY_TIMEOUT = 120.0
@@ -123,6 +125,9 @@ class TestSimLateralDrive(unittest.TestCase):
         cls.odom_msgs = []
         cls.node.create_subscription(Odometry, "/odometry/filtered", cls.odom_msgs.append, 10)
         cls.cmd_pub = cls.node.create_publisher(Twist, "/cmd_vel_joy", 10)
+        cls.stop_pub = cls.node.create_publisher(Empty, "/mecanum_drive_controller/stop", 1)
+        cls.dashboard_stop = cls.node.create_publisher(Bool, "/gubot_sim/stop", 10)
+        cls.reset_stop = cls.node.create_client(Trigger, "/mecanum_drive_controller/reset_stop")
 
     @classmethod
     def tearDownClass(cls):
@@ -144,6 +149,41 @@ class TestSimLateralDrive(unittest.TestCase):
             f"Kein /odometry/filtered innerhalb {SIM_READY_TIMEOUT:.0f}s — "
             "Sim-Bringup fehlgeschlagen"
         )
+
+    def test_stop_overrides_active_source_until_explicit_reset_and_neutral(self):
+        self._wait_for_odom()
+        self.assertTrue(self.reset_stop.wait_for_service(timeout_sec=10))
+        self._spin_for(1.0)
+        self.assertEqual(self.stop_pub.get_subscription_count(), 1)
+        self.assertEqual(self.dashboard_stop.get_subscription_count(), 1)
+
+        def hold(x, duration):
+            cmd = Twist()
+            cmd.linear.x = x
+            deadline = time.monotonic() + duration
+            before = len(self.odom_msgs)
+            while time.monotonic() < deadline:
+                self.cmd_pub.publish(cmd)
+                self._spin_for(0.05)
+            self.assertGreater(len(self.odom_msgs), before)
+            return self.odom_msgs[-1].twist.twist.linear.x
+
+        try:
+            self.assertGreater(hold(0.12, 1.5), 0.05)
+            self.stop_pub.publish(Empty())
+            self.assertLess(abs(hold(0.12, 1.0)), 0.01)
+            self.dashboard_stop.publish(Bool(data=False))
+            self.assertLess(abs(hold(0.12, 0.7)), 0.01)
+            future = self.reset_stop.call_async(Trigger.Request())
+            rclpy.spin_until_future_complete(self.node, future, timeout_sec=4.0)
+            self.assertTrue(future.result().success)
+            self.assertLess(abs(hold(0.12, 0.7)), 0.01)
+            hold(0., 0.5)
+            self.assertGreater(hold(0.12, 1.5), 0.05)
+            self.dashboard_stop.publish(Bool(data=True))
+            self.assertLess(abs(hold(0.12, 1.0)), 0.01)
+        finally:
+            self.cmd_pub.publish(Twist())
 
     def test_lateral_drive(self):
         """Seitwaertsfahrt erzeugt Y-Verschiebung ohne nennenswertes X."""

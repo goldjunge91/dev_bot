@@ -29,7 +29,7 @@ urdf/
 ├── sensor_camera.xacro / sensor_lidar.xacro
 ├── sensor_depth_camera.xacro          # Optionale Tiefenkamera (use_depth_camera:=true, Standard aus)
 ├── visual_face.xacro                  # Gesichts-Display-Link
-└── nerf_launch_system.xacro           # bindet src/nerf_launch_system ein (use_nerf_hardware:=true)
+└── nerf_launch_system.xacro           # bindet src/nerf_launch_system ein (Hardware oder sichtbares Modell)
 meshes/bases/waffle_pi_base.stl        # Chassis-Visual
 meshes/wheels/mecanum_a.dae            # rechtes Mecanum-Rad (fr, rr)
 meshes/wheels/mecanum_b.dae            # linkes Mecanum-Rad (fl, rl)
@@ -71,29 +71,26 @@ check_urdf /tmp/gubot_one.urdf
 |---|---|---|
 | `use_sim_time` | `false` | `true` = ROS-Zeit von `/clock` (Simulation) statt Systemzeit. |
 | `use_ros2_control` | `true` | Bindet den ros2_control-`<ros2_control>`-Block ins URDF ein. `false` = reines Anzeige-Modell ohne Hardware-Interfaces. |
-| `sim_mode` | `false` | Wählt zwischen `ros2_control_gazebo_ign_fortress.xacro` (`true`) und `ros2_control_hardware.xacro` (`false`). Wird i.d.R. automatisch mit `use_sim_time` synchron gesetzt (siehe `gubot_controller`/`gubot_gazebo`). |
-| `use_nerf_hardware` | `true` | Bindet `nerf_launch_system.xacro` (Launcher-Links, -Joints, -ros2_control-Interfaces) ein. |
+| `use_nerf_hardware` | `false` | Optionale Schnittstellen in der Beschreibung aktivieren. |
+| `show_nerf_model` | `false` | Modell auch ohne USB-Anbindung anzeigen. Beim vollständigen Hardwarestart standardmäßig `true`. |
 | `use_camera` | `true` | Bindet den Gazebo-Kamerasensor ein. `false` entfernt nur den Render-Sensor (spart Rechenzeit, z. B. unter WSL2) — Kamera-Link/TF bleiben erhalten. |
-| `use_depth_camera` | `false` | Bindet die optionale Tiefenkamera (`depth_camera_*`-Frames, gz-Fortress-`depth_camera`-Sensor, Topic `camera/depth`) ein. |
 | `controller_config` | `gubot_controller/config/controllers.yaml` | Pfad zu `controllers.yaml`, wird in den `<ros2_control>`-Xacro-Block injiziert (Pluginlib-Namen/Update-Rate). |
 | `drive_device` | Pico by-id-Pfad | Serielles Gerät der Antriebs-Hardware (`mecanum_pico`), nur `sim_mode:=false`. |
 | `nerf_port` | Leonardo by-id-Pfad | Serielles Gerät des Nerf-Launchers, nur `sim_mode:=false` + `use_nerf_hardware:=true`. |
+
+Der Launch reicht `use_sim_time` als `sim_mode` an Xacro weiter.
+Für die tatsächlichen [USB-Geräte und den Basisstart](../../HARDWARE.md#raspberry-pi)
+die Pfade mit dem Preflight abgleichen.
 
 Weitere Hardware-Parameter (`drive_baud_rate`, `drive_loop_rate`,
 `drive_timeout_ms`, `enc_counts_per_rev`, `nerf_tilt_min/max`) sind als
 xacro-Args in `ros2_control_hardware.xacro` deklariert und können direkt an
 `xacro` übergeben werden (Defaults = bisherige Festwerte).
 
-Beispiel mit allen Optionen:
+Beispiel für das reine Anzeigemodell mit Blaster
 
 ```bash
-ros2 launch gubot_description load_urdf.launch.py \
-  use_sim_time:=true \
-  use_ros2_control:=true \
-  sim_mode:=true \
-  use_nerf_hardware:=true \
-  use_camera:=false \
-  use_depth_camera:=true
+ros2 launch gubot_description load_urdf.launch.py use_ros2_control:=false show_nerf_model:=true
 ```
 
 ## Roboter-Maße ändern (`config/robot_dimensions.yaml`)

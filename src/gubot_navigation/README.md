@@ -1,9 +1,24 @@
 # gubot_navigation
 
 SLAM-Kartierung, Karten-Verwaltung und der komplette **Nav2-Stack**
-(Lokalisierung + autonome Navigation) für `gubot_one`. Läuft identisch auf
-echter Hardware und in der Gazebo-Simulation — nur `use_sim_time` und die
-Sensorquelle unterscheiden sich.
+(Lokalisierung + autonome Navigation) für `gubot_one`. Der Windows-Starter startet den Stack nach dem ersten
+gefilterten Odometriesignal. In Gazebo verwendet DWB 9 × 7 × 13
+Geschwindigkeitskombinationen. Die Bestätigung einer Nav2-Aktionsanfrage
+darf in der Simulation bis zu 200 ms dauern. Die Parameter für den
+Hardwarestart bleiben davon unabhängig.
+
+| Windows-Start | Verhalten |
+|---|---|
+| `Gubot-Simulation.cmd` | Live-Kartierung und Nav2 mit Dashboard |
+| `Gubot-Simulation.cmd navigation:=map` | AMCL mit obstacles.yaml und Nav2 |
+| `Gubot-Simulation.cmd navigation:=off` | Ohne Navigationsstack |
+
+Beim direkten Start von `simulation.launch.py` ist Navigation optional.
+Mit `navigation:=slam` oder `navigation:=map` startet auch der Kartendienst.
+Ein zweiter separater Nav2-Start würde dieselben Topics und TF-Frames belegen.
+Für den folgenden manuellen Workflow zuerst `navigation:=off dashboard:=false`
+wählen. Die [Dashboard-Anleitung](../robot_dashboard/README.md) beschreibt
+die integrierte Bedienung.
 
 ## Inhalt
 

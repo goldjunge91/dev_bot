@@ -85,26 +85,26 @@ reagiert.
 ## Ein-Befehl-Start auf dem Roboter (`start_robot.sh`)
 
 ```bash
-cd ~/projects/my_new_robot_9e34131   # Workspace-Root
-./src/gubot_utils/scripts/start_robot.sh [OPTIONEN]
+# Im gebauten Workspace mit src/ und install/
+bash src/gubot_utils/scripts/start_robot.sh
 ```
 
-Baut intern auf `ros2 launch gubot_bringup launch_all_real.launch.py` auf
+Das Skript setzt `launch_camera:=true`. Für den ersten Test ohne Kamera
+den [Basisstart](../../HARDWARE.md#raspberry-pi) verwenden. Der mitgelieferte
+Dienst startet das Skript mit `--face`. Vor Wartung auf konkurrierende
+Prozesse prüfen.
+
+Das Skript baut intern auf `ros2 launch gubot_bringup launch_all_real.launch.py` auf
 und übersetzt folgende Kurz-Flags:
 
 | Flag | Bewirkt |
 |---|---|
 | `--face` | `launch_face_tracker:=true` |
-| `--armed` | `auto_arm:=true` (Nerf-System sofort scharf — **Vorsicht**) |
+| `--armed` | `auto_arm:=true` fordert eine Freigabe an. Das Skript aktiviert die optionale USB-Hardware selbst nicht. |
 | `--mjpg` (Standard) | `camera_type:=usb_cam` |
 | `--yuyv` | `camera_type:=v4l2` |
 | `--target <name>` | `target_person:=<name>` |
 | `--search` | `allow_search:=true` |
-
-```bash
-# Beispiel: mit Gesichtsverfolgung, scharf, Zielperson "max"
-./src/gubot_utils/scripts/start_robot.sh --face --armed --target max --search
-```
 
 Setzt automatisch `CYCLONEDDS_URI=file:///var/tmp/cyclonedds.xml`, falls
 nicht bereits gesetzt (siehe DDS-Setup unten).

@@ -48,8 +48,17 @@ class TestableMecanumDriveController : public gubot_mecanum_drive_controller::Me
 {
 public:
   using MecanumDriveController::MecanumDriveController;
+  using MecanumDriveController::set_stop;
+  void receive(double x)
+  {
+    auto msg = std::make_shared<geometry_msgs::msg::TwistStamped>();
+    msg->header.stamp = get_node()->now();
+    msg->twist.linear.x = x;
+    accept_velocity(msg);
+  }
 
   const char * get_feedback_type() const {return feedback_type();}
+  double heading() const {return odometry_.getHeading();}
 
   // Bypasses the ROS subscriber so kinematics tests do not depend on
   // executor timing / DDS discovery.
@@ -362,6 +371,48 @@ TEST_F(MecanumDriveControllerKinematicsTest, PureRotationSpinsWheelsOppositely)
   EXPECT_NEAR(controller_->front_right_command(), expected, 1e-9);
   EXPECT_NEAR(controller_->rear_left_command(), -expected, 1e-9);
   EXPECT_NEAR(controller_->rear_right_command(), expected, 1e-9);
+}
+
+TEST_F(MecanumDriveControllerTest, OdometryUsesCorrectAxisForCalibration)
+{
+  ASSERT_EQ(InitControllerWithDefaultWheels(), INIT_OK);
+  const auto node = controller_->get_node();
+  const rclcpp::Parameter scale_x("wheel_separation_x_multiplier", 1.2);
+  const rclcpp::Parameter scale_y("wheel_separation_y_multiplier", 0.9);
+  ASSERT_TRUE(node->set_parameter(scale_x).successful);
+  ASSERT_TRUE(node->set_parameter(scale_y).successful);
+  ASSERT_EQ(controller_->on_configure(rclcpp_lifecycle::State()), NODE_SUCCESS);
+  AssignResources();
+  ASSERT_EQ(controller_->on_activate(rclcpp_lifecycle::State()), NODE_SUCCESS);
+  const double track = (1.2 * wheel_separation_x_ + 0.9 * wheel_separation_y_) / 2.0;
+  front_left_state_value_ = rear_left_state_value_ = -track / wheel_radius_;
+  front_right_state_value_ = rear_right_state_value_ = track / wheel_radius_;
+  ASSERT_EQ(controller_->update(node->now(), rclcpp::Duration::from_seconds(0.01)), INIT_OK);
+  EXPECT_NEAR(controller_->heading(), 0.01, 1e-9);
+}
+
+TEST_F(MecanumDriveControllerKinematicsTest, StopsRequireIndependentResetAndFreshNeutral)
+{
+  const auto step = [this](double x) {
+      controller_->receive(x);
+      EXPECT_EQ(
+        controller_->update(
+          controller_->get_node()->now(),
+          rclcpp::Duration::from_seconds(0.01)), INIT_OK);
+      return controller_->front_left_command();
+    };
+  EXPECT_GT(step(0.2), 0.0);
+  controller_->set_stop(false, true);
+  EXPECT_DOUBLE_EQ(step(0.2), 0.0);
+  controller_->set_stop(true, true);
+  controller_->set_stop(true, false);
+  EXPECT_DOUBLE_EQ(step(0.0), 0.0);
+  EXPECT_DOUBLE_EQ(step(0.2), 0.0);
+  controller_->set_stop(false, false);
+  EXPECT_DOUBLE_EQ(step(0.2), 0.0);
+  EXPECT_DOUBLE_EQ(step(0.0), 0.0);
+  EXPECT_GT(step(0.2), 0.0);
+  EXPECT_DOUBLE_EQ(step(0.0), 0.0);
 }
 
 TEST_F(MecanumDriveControllerKinematicsTest, StaleCommandIsZeroedBeforeBeingApplied)

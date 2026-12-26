@@ -2,7 +2,7 @@
 
 Dieses Dokument beschreibt die Struktur und die einzelnen Komponenten für das Face Tracking.
 
-## 1. [face_tracker.launch.py](file:///home/ros/projects/my_new_robot/src/face_tracker/launch/face_tracker.launch.py)
+## 1. [face_tracker.launch.py](launch/face_tracker.launch.py)
 
 **Das Herzstück (Software-Logik)**
 
@@ -10,13 +10,12 @@ Dieses Dokument beschreibt die Struktur und die einzelnen Komponenten für das F
 * **Komponenten:**
   * `detect_face`: Gesichtserkennung im Kamerabild.
   * `follow_face`: Berechnet Fahrbefehle basierend auf der Gesichtsposition.
-  * `fire_at_face`: Löst den Schuss-Service aus, wenn das Ziel gelockt ist.
 * **Besonderheit:** Enthält **keinen Kamera-Treiber**. Erwartet Bilder auf dem Topic `/camera/image_raw`.
-* **Wann nutzen:** Wird automatisch vom Roboter-Haupt-Launcher (`launch_all_real.launch.py`) eingebunden.
+* **Wann nutzen:** Im [Basisstart](../gubot_bringup/README.md) ist `launch_face_tracker` standardmäßig aus. Der Sentry-Launch aktiviert den Tracker standardmäßig.
 
 ---
 
-## 2. [face_tracker_sim.launch.py](file:///home/ros/projects/my_new_robot/src/face_tracker/launch/face_tracker_sim.launch.py)
+## 2. [face_tracker_sim.launch.py](launch/face_tracker_sim.launch.py)
 
 **Simulations-Modus (Gazebo)**
 
@@ -24,7 +23,7 @@ Dieses Dokument beschreibt die Struktur und die einzelnen Komponenten für das F
 
 ---
 
-## 3. [face_tracker_udp.launch.py](file:///home/ros/projects/my_new_robot/src/face_tracker/launch/face_tracker_udp.launch.py)
+## 3. [face_tracker_udp.launch.py](launch/face_tracker_udp.launch.py)
 
 **Remote-Betrieb (UDP)**
 
@@ -32,7 +31,7 @@ Dieses Dokument beschreibt die Struktur und die einzelnen Komponenten für das F
 
 ---
 
-## 4. [detect_face.py](file:///home/ros/projects/my_new_robot/src/face_tracker/face_tracker/detect_face.py)
+## 4. [detect_face.py](face_tracker/detect_face.py)
 
 **Gesichtserkennung**
 
@@ -40,23 +39,24 @@ Dieses Dokument beschreibt die Struktur und die einzelnen Komponenten für das F
 
 ---
 
-## 5. [follow_face.py](file:///home/ros/projects/my_new_robot/src/face_tracker/face_tracker/follow_face.py)
+## 5. [follow_face.py](face_tracker/follow_face.py)
 
 **Bewegungssteuerung**
 
-* **Zweck:** Berechnet die Fahrbefehle (`cmd_vel`), um ein Gesicht zu verfolgen.
+* **Zweck:** Berechnet die Fahrbefehle (`/cmd_vel_tracker` im Standard-Launch), um ein Gesicht zu verfolgen.
 
 ---
 
-## 6. [fire_at_face.py](file:///home/ros/projects/my_new_robot/src/face_tracker/face_tracker/fire_at_face.py)
+## 6. [fire_at_face.py](face_tracker/fire_at_face.py)
 
-**Schuss-Logik**
-
-* **Zweck:** Prüft ob das Ziel exakt zentriert ist und löst den Nerf-Schuss aus.
+Die Datei ist als separates Programm vorhanden. Die Tracker-Launchdateien
+und [Sentry](../gubot_bringup/launch/sentry.launch.py) starten dieses Programm
+nicht. Die [Dashboard-Modi](../../docs/gesichtserkennung-und-patrouille.md)
+sind unabhängig davon zu prüfen.
 
 ---
 
-## 7. [register_face.py](file:///home/ros/projects/my_new_robot/src/face_tracker/face_tracker/register_face.py)
+## 7. [register_face.py](face_tracker/register_face.py)
 
 **Gesichter anlernen**
 
@@ -64,7 +64,7 @@ Dieses Dokument beschreibt die Struktur und die einzelnen Komponenten für das F
 
 ---
 
-## 8. [udp_cam_sender.py](file:///home/ros/projects/my_new_robot/src/face_tracker/face_tracker/udp_cam_sender.py) & [udp_cam_receiver.py](file:///home/ros/projects/my_new_robot/src/face_tracker/face_tracker/udp_cam_receiver.py)
+## 8. [udp_cam_sender.py](face_tracker/udp_cam_sender.py) & [udp_cam_receiver.py](face_tracker/udp_cam_receiver.py)
 
 **Video-Streaming**
 
@@ -72,7 +72,7 @@ Dieses Dokument beschreibt die Struktur und die einzelnen Komponenten für das F
 
 ---
 
-## 9. [fake_face_publisher.py](file:///home/ros/projects/my_new_robot/src/face_tracker/face_tracker/fake_face_publisher.py)
+## 9. [fake_face_publisher.py](face_tracker/fake_face_publisher.py)
 
 **Test-Werkzeug**
 
@@ -80,7 +80,7 @@ Dieses Dokument beschreibt die Struktur und die einzelnen Komponenten für das F
 
 ---
 
-## 10. [process_image.py](file:///home/ros/projects/my_new_robot/src/face_tracker/face_tracker/process_image.py)
+## 10. [process_image.py](face_tracker/process_image.py)
 
 **Bildverarbeitung**
 
