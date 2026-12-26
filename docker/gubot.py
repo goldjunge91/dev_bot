@@ -39,6 +39,7 @@ def sim(args):
             "--load", "-t", "gubot-simulation:local", "-f", "docker/Dockerfile.simulation", ".")
     elif opts.action == "test":
         for test in ("smoke", "test", "gui-test"):
+            print(f"Running simulation check: {test}", flush=True)
             run(*COMPOSE, "run", "--rm", "--no-deps", "-T", "sim", test)
     elif opts.action == "start":
         extra = ["-f", "docker/compose.gui.yaml"] if opts.gui else []

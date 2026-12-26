@@ -54,13 +54,20 @@ def check(process):
             raise RuntimeError("GUI launch terminated early")
         rclpy.spin_once(node, timeout_sec=0.25)
         if "active Nav2 controller" in pending:
+            now = time.monotonic()
             if future is not None and future.done():
                 if future.result().current_state.label == "active":
                     pending.remove("active Nav2 controller")
                 future = None
-            elif future is None and time.monotonic() > retry and client.service_is_ready():
+                retry = now + 1
+            elif future is not None and now >= retry:
+                # Discovery can precede a reliable reply path during bringup.
+                client.remove_pending_request(future)
+                future.cancel()
+                future = None
+            elif future is None and now >= retry and client.service_is_ready():
                 future = client.call_async(GetState.Request())
-                retry = time.monotonic() + 1
+                retry = now + 3
         if not pending and expected.issubset(node.get_node_names()):
             print("Simulation ready", flush=True)
             return

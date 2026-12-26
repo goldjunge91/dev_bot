@@ -238,7 +238,11 @@ def stop_server(context):
          "--req", "stop: true"],
         env=gazebo_environment(), timeout=6,
     )
-    server_running()  # Allow one discovery interval before the wrapper receives SIGINT.
+    # Acknowledging the request and unregistering the server are asynchronous.
+    # Give Gazebo time to finish before launch signals the Ruby wrapper.
+    deadline = time.monotonic() + 15
+    while server_running() and time.monotonic() < deadline:
+        time.sleep(0.25)
 
 
 def server_running():
