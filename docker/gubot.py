@@ -4,11 +4,15 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import uuid
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
 PYTHON = [sys.executable, "-B"]
-COMPOSE = ["docker", "compose", "-p", "gubot-simulation", "-f", "docker/compose.simulation.yaml"]
+
+
+def compose(project="gubot-simulation"):
+    return ["docker", "compose", "-p", project, "-f", "docker/compose.simulation.yaml"]
 
 
 def run(*args, **kwargs):
@@ -34,23 +38,28 @@ def sim(args):
         commands.add_parser(action)
     opts = parser.parse_args(args)
     if opts.action == "build":
-        run(*COMPOSE, "config", "-q")
+        run(*compose(), "config", "-q")
         run("docker", "buildx", "build", "--builder", opts.builder, "--platform", "linux/amd64",
             "--load", "-t", "gubot-simulation:local", "-f", "docker/Dockerfile.simulation", ".")
     elif opts.action == "test":
-        for test in ("smoke", "test", "gui-test"):
-            print(f"Running simulation check: {test}", flush=True)
-            run(*COMPOSE, "run", "--rm", "--no-deps", "-T", "sim", test)
+        # A separate network prevents Gazebo discovery of a running user session.
+        project = compose("gubot-test-" + uuid.uuid4().hex[:12])
+        try:
+            for test in ("smoke", "test", "gui-test"):
+                print(f"Running simulation check: {test}", flush=True)
+                run(*project, "run", "--rm", "--no-deps", "-T", "sim", test)
+        finally:
+            run(*project, "down")
     elif opts.action == "start":
         extra = ["-f", "docker/compose.gui.yaml"] if opts.gui else []
         env = os.environ.copy()
         if opts.gui and hasattr(os, "getuid"):
             env["GUBOT_USER"] = f"{os.getuid()}:{os.getgid()}"
-        run(*COMPOSE, *extra, "up", "-d", "--no-build", "--wait", "--wait-timeout", "200", env=env)
+        run(*compose(), *extra, "up", "-d", "--no-build", "--wait", "--wait-timeout", "200", env=env)
     elif opts.action == "stop":
-        run(*COMPOSE, "down")
+        run(*compose(), "down")
     else:
-        run(*COMPOSE, "ps" if opts.action == "status" else "logs")
+        run(*compose(), "ps" if opts.action == "status" else "logs")
 
 
 if __name__ == "__main__":

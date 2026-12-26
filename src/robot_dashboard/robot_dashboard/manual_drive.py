@@ -1,5 +1,6 @@
 """Dashboard-selected manual driving with an independent steady-clock watchdog."""
 
+import signal
 import time
 
 from geometry_msgs.msg import Pose2D, Twist
@@ -8,6 +9,7 @@ import rclpy
 from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
+from rclpy.signals import SignalHandlerOptions
 from std_msgs.msg import String
 
 from rosgraph_msgs.msg import Clock as SimClock
@@ -178,13 +180,23 @@ class ManualDrive(Node):
 
 def main():
     """Stop cleanly on window close or launcher shutdown."""
-    rclpy.init()
+    # Keep the publisher alive until close() has issued the final zero command.
+    stopping = False
+
+    def request_stop(*_):
+        nonlocal stopping
+        stopping = True
+
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    signal.signal(signal.SIGINT, request_stop)
+    signal.signal(signal.SIGTERM, request_stop)
     node = ManualDrive()
     try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
-        pass
+        while rclpy.ok() and not stopping:
+            rclpy.spin_once(node, timeout_sec=0.1)
     finally:
-        node.close()
-        node.destroy_node()
-        rclpy.try_shutdown()
+        try:
+            node.close()
+        finally:
+            node.destroy_node()
+            rclpy.try_shutdown()

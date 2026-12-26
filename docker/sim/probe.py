@@ -83,5 +83,17 @@ if __name__ == "__main__":
         if rclpy.ok():
             rclpy.shutdown()
         if launch is not None and launch.poll() is None:
-            launch.send_signal(signal.SIGINT)
-            launch.wait(timeout=35)
+            # Let the private simulator stop its server before signaling the wrapper.
+            try:
+                subprocess.run(
+                    ["ign", "service", "-s", "/server_control",
+                     "--reqtype", "ignition.msgs.ServerControl",
+                     "--reptype", "ignition.msgs.Boolean", "--timeout", "3000",
+                     "--req", "stop: true"], timeout=6, check=True)
+                launch.wait(timeout=12)
+            except subprocess.TimeoutExpired:
+                print("Stopping the remaining GUI processes", flush=True)
+            finally:
+                if launch.poll() is None:
+                    launch.send_signal(signal.SIGINT)
+                    launch.wait(timeout=35)
