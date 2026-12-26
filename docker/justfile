@@ -15,6 +15,7 @@ run-teleop-docker: _run-as-user
     #!/bin/bash
     docker compose exec gubot /bin/bash -c "/ros_entrypoint.sh ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r __ns:=/${ROBOT_NAMESPACE}"
 
+# Legacy ROSbot STM32 only. Stops ALL containers. Gubot uses ../HARDWARE.md.
 flash-firmware: _install-yq _run-as-user
     #!/bin/bash
     echo "Stopping all running containers"

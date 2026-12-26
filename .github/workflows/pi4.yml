@@ -1,0 +1,60 @@
+name: Gubot Pi 4 ARM64
+
+on:
+  push:
+    branches: [main, humble_v2]
+    paths:
+      - '.github/workflows/pi4.yml'
+      - 'docker/pi4/**'
+      - 'src/gubot_bringup/**'
+      - 'src/gubot_controller/**'
+      - 'src/gubot_description/**'
+      - 'src/gubot_joy/**'
+      - 'src/gubot_localization/**'
+      - 'src/gubot_mecanum_drive_controller/**'
+      - 'src/mecanum_pico/**'
+      - 'src/nerf_launch_system/**'
+      - 'src/face_tracker/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi4-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/humble_v2'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Verify native ARM64 and test rollback logic
+        run: |
+          test "$(uname -m)" = aarch64
+          docker buildx version
+          python3 -B -m unittest discover -s docker/pi4
+
+      - name: Build, smoke test and export the Pi image
+        run: python3 -B docker/pi4/ship.py build --export "$RUNNER_TEMP/pi4"
+
+      - name: Test container switching without hardware
+        run: |
+          tag=$(jq -er .tag "$RUNNER_TEMP/pi4/release.json")
+          python3 -B docker/pi4/test_docker.py "$tag"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: gubot-pi4-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/pi4/image.tar
+            ${{ runner.temp }}/pi4/release.json
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 1
+          overwrite: true

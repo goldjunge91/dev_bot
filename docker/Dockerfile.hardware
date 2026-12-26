@@ -1,3 +1,5 @@
+# Legacy ROSbot build. The import manifest and bringup target are absent.
+# See docker/README.md for the Gubot ARM64 assessment.
 ARG ROS_DISTRO=humble
 
 FROM husarnet/ros:${ROS_DISTRO}-ros-core
