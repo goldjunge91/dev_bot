@@ -48,7 +48,7 @@ def sim(args):
             for test in ("smoke", "test", "gui-test"):
                 print(f"Running simulation check: {test}", flush=True)
                 run(*project, "run", "--rm", "--no-deps", "-T", "sim", test)
-            print("Simulation checks and GUI shutdown passed", flush=True)
+            print("Drive, simulated controllers, navigation and GUI shutdown passed", flush=True)
         finally:
             run(*project, "down")
     elif opts.action == "start":

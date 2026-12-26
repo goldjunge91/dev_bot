@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 
+from controller_manager_msgs.srv import ListControllers
 import rclpy
 from lifecycle_msgs.srv import GetState
 from nav_msgs.msg import OccupancyGrid, Odometry
@@ -47,30 +48,37 @@ def check(process):
         subscribe(OccupancyGrid, "/map", lambda m: len(m.data) > 0)
         # Under Humble the rviz2 executable registers its ROS node as /rviz.
         expected = {"robot_dashboard_node", "rviz", "manual_drive"}
-        pending.add("active Nav2 controller")
-        client = node.create_client(GetState, "/controller_server/get_state")
-        future = None
+        # The final simulation spawner starts after the drive controllers.
+        # Do not stop Gazebo while its load_controller call is still in flight.
+        services = {
+            "active Nav2 controller": (
+                node.create_client(GetState, "/controller_server/get_state"),
+                GetState.Request, lambda r: r.current_state.label == "active"),
+            "active simulated flywheels": (
+                node.create_client(ListControllers, "/controller_manager/list_controllers"),
+                ListControllers.Request,
+                lambda r: any(c.name == "sim_flywheels" and c.state == "active"
+                              for c in r.controller)),
+        }
+        pending.update(services)
         retry = 0
 
     while time.monotonic() < deadline:
         if gui and process.poll() is not None:
             raise RuntimeError("GUI launch terminated early")
         rclpy.spin_once(node, timeout_sec=0.25)
-        if "active Nav2 controller" in pending:
-            now = time.monotonic()
-            if future is not None and future.done():
-                if future.result().current_state.label == "active":
-                    pending.remove("active Nav2 controller")
-                future = None
-                retry = now + 1
-            elif future is not None and now >= retry:
-                # Discovery can precede a reliable reply path during bringup.
-                client.remove_pending_request(future)
-                future.cancel()
-                future = None
-            elif future is None and now >= retry and client.service_is_ready():
-                future = client.call_async(GetState.Request())
-                retry = now + 3
+        if gui and time.monotonic() >= retry:
+            for name, (client, request, ready) in services.items():
+                if name not in pending or not client.service_is_ready():
+                    continue
+                future = client.call_async(request())
+                rclpy.spin_until_future_complete(node, future, timeout_sec=3)
+                if not future.done():
+                    client.remove_pending_request(future)
+                    future.cancel()
+                elif ready(future.result()):
+                    pending.remove(name)
+            retry = time.monotonic() + 1
         if not pending and expected.issubset(node.get_node_names()):
             print("Simulation ready", flush=True)
             return
