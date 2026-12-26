@@ -8,6 +8,7 @@ import re
 import signal
 import subprocess
 import sys
+import tarfile
 import time
 import uuid
 
@@ -50,6 +51,29 @@ def preflight():
             "Disable native gubot.service before Docker migration")
 
 
+def matches_manifest(archive, loaded_id, config, tag):
+    """A containerd import can report an OCI manifest instead of Docker's config ID."""
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", loaded_id):
+        return False
+    try:
+        with tarfile.open(archive, "r:") as tar:
+            index = json.load(tar.extractfile("index.json"))
+            for entry in index["manifests"]:
+                if entry["digest"] != loaded_id:
+                    continue
+                annotations = entry.get("annotations", {})
+                if annotations.get("io.containerd.image.name") != "docker.io/library/" + tag:
+                    continue
+                if annotations.get("org.opencontainers.image.ref.name") != tag.rpartition(":")[2]:
+                    continue
+                content = tar.extractfile("blobs/sha256/" + loaded_id[7:]).read()
+                return ("sha256:" + hashlib.sha256(content).hexdigest() == loaded_id
+                        and json.loads(content)["config"]["digest"] == config)
+    except (tarfile.TarError, KeyError, ValueError, TypeError):
+        return False
+    return False
+
+
 def load_image(archive, digest, image, config, tag):
     require(re.fullmatch(r"sha256:[a-f0-9]{64}", image), "Invalid image ID")
     require(re.fullmatch(r"sha256:[a-f0-9]{64}", config), "Invalid image config ID")
@@ -61,7 +85,8 @@ def load_image(archive, digest, image, config, tag):
     require(sha.hexdigest() == digest, "Transfer checksum mismatch")
     docker("image", "load", "-i", str(archive), timeout=1800)
     info = json.loads(docker("image", "inspect", tag))[0]
-    require(info["Id"] in (image, config) and info["Architecture"] == "arm64" and info["Os"] == "linux",
+    require(info["Architecture"] == "arm64" and info["Os"] == "linux"
+            and (info["Id"] in (image, config) or matches_manifest(archive, info["Id"], config, tag)),
             "Wrong Docker image")
     require(info["Config"]["Entrypoint"] == ["/entrypoint"] and
             info["Config"]["User"] == "gubot", "Wrong image profile")

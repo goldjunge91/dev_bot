@@ -140,6 +140,39 @@ class RunnerTests(unittest.TestCase):
                     "head_sha": self.rev, "head_repository": {"full_name": ship.REPO},
                     "head_branch": "humble_v2"}
 
+    @patch.object(activate, "docker")
+    def test_import_uses_manifest_id_instead_of_runner_config_id(self, docker):
+        config = "sha256:" + "c" * 64
+        data = json.dumps({"config": {"digest": config}}).encode()
+        manifest = "sha256:" + hashlib.sha256(data).hexdigest()
+        index = json.dumps({"manifests": [{
+            "digest": manifest, "annotations": {
+                "io.containerd.image.name": "docker.io/library/" + self.tag,
+                "org.opencontainers.image.ref.name": self.tag.rpartition(":")[2],
+            }
+        }]}).encode()
+        tar = self.dest / "image.tar"
+
+        def pack(content):
+            with tarfile.open(tar, "w") as archive:
+                for path, blob in (("index.json", index), ("blobs/sha256/" + manifest[7:], content)):
+                    info = tarfile.TarInfo(path)
+                    info.size = len(blob)
+                    archive.addfile(info, io.BytesIO(blob))
+
+        pack(data)
+        docker.side_effect = ["loaded", json.dumps([{
+            "Id": manifest, "Os": "linux", "Architecture": "arm64",
+            "Config": {"Entrypoint": ["/entrypoint"], "User": "gubot"}
+        }]), "ok"]
+        loaded = activate.load_image(tar, ship.checksum(tar), config, config, self.tag)
+        self.assertEqual(loaded, manifest)
+        self.assertIn(manifest, docker.call_args.args)
+        self.assertFalse(activate.matches_manifest(tar, manifest, config, "another-tag"))
+        self.assertFalse(activate.matches_manifest(tar, manifest, "sha256:" + "b" * 64, self.tag))
+        pack(data + b" ")
+        self.assertFalse(activate.matches_manifest(tar, manifest, config, self.tag))
+
     @patch.object(ship.subprocess, "run")
     @patch.object(ship, "output")
     def test_artifact_roundtrip_and_tamper(self, output, run):

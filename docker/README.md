@@ -148,7 +148,10 @@ verwendet unveränderte Build-Layer erneut.
    Test läuft ohne Netzwerk und ohne Geräte. Er prüft Launch-Argumente,
    Xacro, Pico-Konfiguration, Pluginregistrierung und das Laden der Bibliotheken.
 2. SCP überträgt das Archiv. Vor dem Laden verifiziert der Pi SHA-256,
-   danach die Image-ID (Index oder Konfigurationsdigest je nach Docker-Engine), Betriebssystem, Architektur, Startprogramm und Benutzer.
+   danach Image-ID, Betriebssystem, Architektur, Startprogramm und Benutzer.
+   Meldet Docker beim Import eine abweichende OCI-Manifest-ID, prüft das
+   Skript den Tag im Archivindex, den SHA-256-Wert des Manifests und dessen
+   Verweis auf die erwartete Image-Konfiguration.
    Auf dem Pi läuft derselbe Test ohne Geräte. Fehler bis hier lassen
    den laufenden Container unverändert.
 3. Der Pi speichert eine eigene DDS-Kopie pro Release. Erst jetzt stoppt
